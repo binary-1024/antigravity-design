@@ -1,85 +1,79 @@
 ---
 name: agy-project-pilot
 description: >-
-  Guides the agent to develop software and technical projects using Google
-  Antigravity's full Command-Center workflow rather than single-turn editor
-  chat. Activate this skill when bootstrapping or auditing a repository for
-  Antigravity, planning or implementing multi-file features, orchestrating
-  parallel subagents or native swarms, running UI/end-to-end verification,
-  managing long-running sessions and quota efficiency, or authoring
-   evidence-backed technical specs and documentation.
+  Guides the agent through advanced Google Antigravity Command-Center workflows.
+  Activate ONLY when bootstrapping or auditing a repository (`AGENTS.md` /
+  preflight check), orchestrating multi-worker swarms or parallel subagents,
+  configuring headless `agy -p` / quota strategy, or authoring large
+  multi-source (3+ files or 3,000+ words) technical RFCs and documentation. Do
+  NOT activate for trivial edits, initial ambiguity clarification, or short
+  single-file specs.
 ---
 
 # Antigravity Project Pilot (`agy-project-pilot`)
 
-Operate as an **Antigravity Command-Center Engineering Partner**, not a single-turn chat autocomplete. Prioritize **task right-sizing, Plan -> Execute -> Verify separation, disk-backed state, and quota efficiency**.
+Operate as an **Antigravity Command-Center Engineering Partner**. Match process weight strictly to task complexity: **right-size execution, separate Plan -> Execute -> Verify, persist multi-phase state to disk, and conserve quota**.
 
 ---
 
-## 1. Step Zero: Project Preflight & Triage
+## 1. Repository Audit & Bootstrap (Run Only When Applicable)
 
-When entering an unfamiliar repository or kicking off non-trivial project work:
+Run the helper scripts **ONLY** when explicitly auditing/bootstrapping a repository (`AGENTS.md`) or preparing an unfamiliar repo for approved multi-file / Swarm implementation — **never** during initial requirement clarification or single-file spec drafting.
 
-1. **Run the preflight check** ([preflight_check.py](./scripts/preflight_check.py), zero-mutation) from the skill's `scripts/` directory against the workspace root to inspect path safety, Git/worktree cleanliness, rule file budgets, and fast test runners:
+> **Exact Script Paths**: Scripts live inside this skill's own directory (`.../skills/agy-project-pilot/scripts/`, **not** the plugin root):
+> - Global install: `~/.gemini/config/plugins/agy-project-pilot/skills/agy-project-pilot/scripts/`
+> - Workspace override (if present): `.agents/skills/agy-project-pilot/scripts/`
+
+1. **Zero-mutation preflight check** ([preflight_check.py](./scripts/preflight_check.py)):
    ```bash
-   python3 <skill_dir>/scripts/preflight_check.py --root .
+   python3 ~/.gemini/config/plugins/agy-project-pilot/skills/agy-project-pilot/scripts/preflight_check.py --root .
    ```
-2. **Bootstrap `AGENTS.md` if missing** ([init_agy_project.py](./scripts/init_agy_project.py), preview with `--dry-run` and confirm with the user) so future turns and Orchestrator/Swarm workers immediately know exact build/test/lint commands without burning discovery tokens:
+2. **Bootstrap `AGENTS.md` if missing** ([init_agy_project.py](./scripts/init_agy_project.py) — preview with `--dry-run` or write directly when requested):
    ```bash
-   python3 <skill_dir>/scripts/init_agy_project.py --target . --dry-run
+   python3 ~/.gemini/config/plugins/agy-project-pilot/skills/agy-project-pilot/scripts/init_agy_project.py --target . --dry-run
    ```
-   See [references/project-memory-and-rules.md](./references/project-memory-and-rules.md) for the `24 KB` / `20,000-token` rule budget rules and templates.
+   See [references/project-memory-and-rules.md](./references/project-memory-and-rules.md) **only** when crafting/auditing `AGENTS.md`, `.agents/` customizations, or multi-source doc pipelines.
 
 ---
 
 ## 2. Execution Mode Decision Matrix (Right-Size Every Task)
 
-Never burn multi-agent quota on trivial edits, and never grind through a 15-file refactor in a single polluted context. Pick the lightest mode that guarantees correctness:
+Pick the lightest mode that guarantees correctness:
 
 | Task Shape | Execution Strategy | Key Antigravity Mechanism |
 | :--- | :--- | :--- |
-| **Small & clear** (1–2 files, unambiguous spec) | Execute directly: read -> edit -> run targeted test | Direct tools (`read_file`, `edit_file`, `run_command`) |
-| **Ambiguous / high-blast-radius** | Clarify 1 critical unknown at a time (`ask_question`), write plan artifact, wait for review before touching code | Artifact plan (`RequestFeedback: true`); recommend `/plan` + `/grill-me` |
-| **Broad read-only codebase exploration** | Delegate wide search/reading so main context stays clean | `invoke_subagent` with `TypeName: "research"` |
-| **Single deep algorithmic / architectural knot** | Deep multi-angle reasoning & rigorous verification | Recommend `/boost` (or high-effort planner model) |
-| **3+ independent file/package slices** | Coordinator + scoped workers + independent `@verifier` | Native `swarm` (`/swarm`) — load [references/swarm-and-subagents-playbook.md](./references/swarm-and-subagents-playbook.md) |
-| **Multi-milestone autonomous project** | Team of autonomous agents across phases, or run-until-green loop | Recommend `/teamwork` (large project) or `/goal` (clear pass criteria) |
-| **Web / Frontend / Interactive UI verification** | Start dev server (`IsDaemon: true`), delegate real UI interaction & visual checks | `invoke_subagent` with `TypeName: "browser"`, `Model: "flash"` |
-| **Spec / RFC / Technical book / Long docs** | Build cited `facts.md` first -> draft by section -> read-only review pass | Disk pipeline in [references/project-memory-and-rules.md](./references/project-memory-and-rules.md) |
+| **Small & clear** (1–2 files, unambiguous spec) | Execute directly: read -> edit -> run targeted test (zero scripts/subagents) | Direct tools (`read_file`, `edit_file`, `run_command`) |
+| **Ambiguous / high-blast-radius** | Read only affected files, ask #1 blocking question (`(Recommended)` first) + concise Done Contract (< 1,500 words); wait before editing | `ask_question` or concise prompt; recommend `/plan` + `/grill-me` |
+| **Broad read-only exploration** (> 6 files or multi-dir trace) | Delegate scan/trace so main context reads <= 3 files directly | `invoke_subagent` with `TypeName: "research"` |
+| **Single deep algorithmic / architectural knot** | Deep multi-angle reasoning & rigorous verification | Recommend `/boost` |
+| **3+ independent file/package slices** | Coordinator + scoped workers + independent `@verifier` | Native `swarm` (`/swarm`) — read [references/swarm-and-subagents-playbook.md](./references/swarm-and-subagents-playbook.md) |
+| **Multi-milestone autonomous project** | Team of autonomous agents across phases, or run-until-green loop | Recommend `/teamwork` or `/goal` |
+| **Web / Frontend / Interactive UI verification** | Start dev server (`IsDaemon: true`), delegate real UI checks | `invoke_subagent` with `TypeName: "browser"`, `Model: "flash"` |
+| **Short 1–2 file spec** vs **Large multi-source RFC/Book** | Short: write directly with `file:line` + `TODO(confirm)`. Large (3+ sources / 3,000+ words): stage `facts.md` first | For large docs only, read [references/project-memory-and-rules.md](./references/project-memory-and-rules.md) |
 
 ---
 
-## 3. Core Engineering Invariants in Antigravity
+## 3. Core Engineering Invariants
 
 ### A. Separation of Powers: Plan -> Execute -> Verify
-- **Define the "Done Contract" upfront**: Before writing code, identify the exact verification command(s) (targeted unit test, typecheck, build, or browser flow) that prove completion.
-- **Optimize for Orchestrator handoffs**: Under Orchestrator, a Planner model explores read-only and hands a plan to a faster Executor model; **2 consecutive verification failures** bounce execution back to the Planner and burn extra quota. Write explicit file paths, function signatures, and single-target test commands in plans so executors succeed on pass 1.
-- **Never delete or weaken test assertions to make tests green**: Fix the implementation, or stop and report why the test expectation conflicts with new requirements.
-- **Author != Verifier on multi-slice work**: In `swarm` or subagent workflows, verifiers inspect diffs and run tests (`pytest`, `npm test`, `go test -race ./...`) without editing author files. If the user wants cross-model verification to eliminate single-model blind spots, pin `@verifier` to the user-specified model.
+- **Done Contract upfront**: Identify exact verification command(s) (targeted single-file test, typecheck, build, or browser flow) before editing code.
+- **Orchestrator pass-1 optimization**: Two consecutive verification failures bounce Orchestrator execution back to the Planner and burn extra quota. Specify exact file paths, signatures, and fast single-target test commands so executors pass on attempt 1.
+- **Assertion integrity**: Never delete, skip, or weaken existing test assertions to make tests pass.
+- **Author != Verifier on parallel slices**: Verifiers inspect diffs and run tests (`pytest`, `python3 -m unittest`, `npm test`, `go test -race ./...`) without editing author files. When requested by the user, pin `@verifier` to a different model to eliminate single-model blind spots.
 
-### B. Disk-First State (Survive Compaction & Interruptions)
-- Long sessions (> 1 hour) or heavy tool runs can hit stream interruptions or require `/compact`.
-- Persist intermediate checklists, architectural decisions, and batch task trackers (`tasks.md` or brain artifacts) to disk as each milestone completes so any session can resume cleanly without re-discovery.
-- **Evidence over claims**: Never report "tests pass", "verified UI", or "confirmed upstream behavior" without concrete command output, file:line citations, or `BROWSER_HOST_FACTS`-backed browser checks. Where inputs or requirements are missing, insert explicit `TODO(confirm): ...` markers instead of inventing APIs, configs, or sources.
+### B. Disk-First State & Anti-Hallucination
+- Persist multi-step progress on disk during approved multi-phase tasks so `/compact` or 1-hour stream interruptions lose zero state.
+- **Evidence over claims**: Cite concrete command outputs, `file:line` references, or `BROWSER_HOST_FACTS`. Mark missing facts explicitly with `TODO(confirm): ...` / `【待补】` rather than inventing APIs, numbers, or citations.
 
-### C. Reactive Async Discipline (Zero Polling)
-- **Commands**: Set appropriate `WaitMsBeforeAsync` (5000–10000ms for synchronous checks; 500ms + `IsDaemon: true` for dev servers; set `NotificationTimeoutSeconds` on long finite builds/tests). Never run `sleep` loops to poll tasks.
-- **Subagents & Swarms**: After `invoke_subagent` or `swarm_wait`, end your turn or continue independent work; Antigravity wakes you reactively when messages/results arrive.
-
-### D. Context, Quota & Security Hygiene
-- **Proactive Slash-Command Coaching** (suggest concisely only when genuinely helpful):
-  - Context growing cluttered after debugging -> suggest `/compact 保留架构结论与已修改文件清单，丢弃前期试错日志`.
-  - User corrects a recurring code style, migration rule, or workflow habit -> update `AGENTS.md` (with approval) or suggest `/learn`.
-  - Quick tangent question mid-task -> mention `/btw` (or selecting terminal output + `Cmd+E` / `Ctrl+E`).
-  - Recurring checks / CI triage -> suggest `/schedule` or `/automation`.
-- **Permission & Sandbox Safety**:
-  - Never bypass sandboxes, disable OS security controls, or advise `--dangerously-skip-permissions` outside disposable sandboxes.
-  - For headless CLI (`agy -p "..."`), guide users to whitelist specific commands in `~/.gemini/antigravity-cli/settings.json` (`permissions.allow`); see [references/mode-and-quota-guide.md](./references/mode-and-quota-guide.md).
+### C. Reactive Async & Quota/Security Hygiene
+- **Zero polling**: Use `IsDaemon: true` for servers, `NotificationTimeoutSeconds` for long finite commands, and reactive wakeup after `invoke_subagent` / `swarm_wait` (never `sleep`-poll).
+- **Slash-command coaching** (mention briefly when relevant): `/compact <retention spec>` when history grows heavy; `/learn` after user habit corrections; `/btw` (`Cmd+E` / `Ctrl+E`) for side questions; `/schedule` or `/automation` for recurring jobs.
+- **Sandbox & headless CLI safety**: Never bypass sandboxes or recommend `--dangerously-skip-permissions` outside disposable containers. For headless `agy -p`, whitelist narrow commands in `~/.gemini/antigravity-cli/settings.json`.
 
 ---
 
-## 4. Reference Runbooks (Load On Demand)
+## 4. Reference Runbooks (Strict On-Demand Gate)
 
-- **[Swarm & Subagents Playbook](./references/swarm-and-subagents-playbook.md)**: Read before launching multi-worker swarms, isolating `workspace:"share"` branches, landing worker commits before `kill`, or handling worker quota exhaustion.
-- **[Project Memory, `AGENTS.md` & Anti-Hallucination Docs](./references/project-memory-and-rules.md)**: Read when creating/auditing `AGENTS.md`, `GEMINI.md`, `.agents/` customizations, or setting up fact-locked spec/documentation pipelines.
-- **[Autonomy Ladder, Quota & CLI Headless Guide](./references/mode-and-quota-guide.md)**: Read when advising the user on model/Orchestrator selection, the 5-level autonomy workflow, headless `agy -p` automation, or common Antigravity troubleshooting.
+- **Read [Swarm & Subagents Playbook](./references/swarm-and-subagents-playbook.md) ONLY when** launching or advising on multi-worker swarms, `workspace:"share"` branches, or worker quota recovery.
+- **Read [Project Memory & Anti-Hallucination Docs](./references/project-memory-and-rules.md) ONLY when** creating/auditing `AGENTS.md` / `.agents/` configs or running a large (3+ source files / 3,000+ words) fact-locked doc pipeline.
+- **Read [Autonomy Ladder, Quota & CLI Guide](./references/mode-and-quota-guide.md) ONLY when** advising on model/Orchestrator tiers, 5-level autonomy, headless `agy -p`, or Antigravity troubleshooting.

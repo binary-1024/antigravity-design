@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -50,44 +51,120 @@ def check_path_safety(root: Path) -> list[str]:
     return warnings
 
 
+def _scan_subpackage_jsons(root: Path) -> list[dict]:
+    found: list[dict] = []
+    ignore = {"node_modules", ".git", "dist", "build", ".next"}
+    for sub_pkg in sorted(root.glob("*/*/package.json")):
+        if any(part in ignore or part.startswith(".") for part in sub_pkg.relative_to(root).parts):
+            continue
+        try:
+            found.append(json.loads(sub_pkg.read_text(encoding="utf-8", errors="replace")))
+        except Exception:
+            continue
+    return found
+
+
+def _python_tooling_flags(root: Path) -> tuple[bool, bool]:
+    blob_parts: list[str] = []
+    for candidate in [root / "pyproject.toml", *sorted(root.glob("requirements*.txt")), root / "setup.cfg"]:
+        if candidate.is_file():
+            blob_parts.append(candidate.read_text(encoding="utf-8", errors="replace").lower())
+    blob = "\n".join(blob_parts)
+    has_pytest = ("pytest" in blob) or (root / "pytest.ini").is_file() or (root / "conftest.py").is_file()
+    has_ruff = ("ruff" in blob) or (root / "ruff.toml").is_file() or (root / ".ruff.toml").is_file()
+    return has_pytest, has_ruff
+
+
+def _detect_make_or_just_targets(root: Path) -> list[tuple[str, str]]:
+    discovered: list[tuple[str, str]] = []
+    wanted = ("test", "unit-test", "lint", "typecheck", "check", "build")
+    for mk_name in ("Makefile", "GNUmakefile"):
+        mk = root / mk_name
+        if mk.is_file():
+            text = mk.read_text(encoding="utf-8", errors="replace")
+            targets = {m.group(1) for m in re.finditer(r"^([A-Za-z0-9_.-]+)\s*:(?!=)", text, re.MULTILINE)}
+            for t in wanted:
+                if t in targets:
+                    discovered.append((t, f"make {t}"))
+            break
+    just = root / "justfile"
+    if just.is_file():
+        text = just.read_text(encoding="utf-8", errors="replace")
+        targets = {m.group(1) for m in re.finditer(r"^([A-Za-z0-9_.-]+)\s*:", text, re.MULTILINE)}
+        for t in wanted:
+            if t in targets:
+                discovered.append((t, f"just {t}"))
+    return discovered
+
+
 def detect_stack_and_commands(root: Path) -> tuple[list[str], list[str]]:
     stacks: list[str] = []
     cmds: list[str] = []
 
     pkg_json = root / "package.json"
-    if pkg_json.is_file():
+    is_pnpm_ws = (root / "pnpm-workspace.yaml").is_file()
+    if pkg_json.is_file() or is_pnpm_ws:
         try:
-            data = json.loads(pkg_json.read_text(encoding="utf-8", errors="replace"))
+            data = json.loads(pkg_json.read_text(encoding="utf-8", errors="replace")) if pkg_json.is_file() else {}
         except Exception:
             data = {}
-        pm = "pnpm" if (root / "pnpm-lock.yaml").exists() else (
+        pm = "pnpm" if (is_pnpm_ws or (root / "pnpm-lock.yaml").exists()) else (
             "yarn" if (root / "yarn.lock").exists() else (
                 "bun" if (root / "bun.lockb").exists() or (root / "bun.lock").exists() else "npm"
             )
         )
-        stacks.append(f"Node/JS ({pm})")
+        is_monorepo = is_pnpm_ws or bool(isinstance(data, dict) and data.get("workspaces")) or (root / "turbo.json").is_file()
+        stacks.append(f"Node/JS ({pm}{', monorepo' if is_monorepo else ''})")
         scripts = data.get("scripts", {}) if isinstance(data, dict) else {}
         deps = {
             **(data.get("dependencies") or {}),
             **(data.get("devDependencies") or {}),
         } if isinstance(data, dict) else {}
 
-        if "vitest" in deps:
-            cmds.append(f"Single test: npx vitest run <file>")
-        elif "jest" in deps:
-            cmds.append(f"Single test: npx jest <file>")
+        sub_pkgs = _scan_subpackage_jsons(root) if is_monorepo else []
+        sub_deps: dict = {}
+        sample_pkg_with_test = None
+        for sp in sub_pkgs:
+            if isinstance(sp, dict):
+                sub_deps.update(sp.get("dependencies") or {})
+                sub_deps.update(sp.get("devDependencies") or {})
+                if not sample_pkg_with_test and isinstance(sp.get("scripts"), dict) and "test" in sp["scripts"]:
+                    sample_pkg_with_test = sp.get("name")
+
+        all_deps = {**sub_deps, **deps}
+        if "vitest" in all_deps:
+            cmds.append("Single test: npx vitest run <file>")
+        elif "jest" in all_deps:
+            cmds.append("Single test: npx jest <file>")
         elif "test" in scripts:
             cmds.append(f"Test suite:  {pm} test")
+
+        if is_monorepo and sample_pkg_with_test and pm == "pnpm":
+            cmds.append(f"Pkg test:    pnpm --filter {sample_pkg_with_test} test")
 
         for key in ("typecheck", "check", "lint", "build"):
             if key in scripts:
                 run_prefix = f"{pm} run " if pm == "npm" else f"{pm} "
                 cmds.append(f"{key.capitalize():12s} {run_prefix}{key}")
 
-    if (root / "pyproject.toml").is_file() or (root / "requirements.txt").is_file():
-        stacks.append("Python")
-        cmds.append("Single test: pytest <path/to/test_file.py> -q")
-        if (root / "ruff.toml").is_file() or (root / "pyproject.toml").is_file():
+    py_files_exist = (
+        (root / "pyproject.toml").is_file()
+        or bool(list(root.glob("requirements*.txt")))
+        or (root / "tests").is_dir()
+    )
+    if py_files_exist and (
+        (root / "pyproject.toml").is_file()
+        or bool(list(root.glob("requirements*.txt")))
+        or bool(list((root / "tests").glob("test_*.py")) if (root / "tests").is_dir() else [])
+    ):
+        has_pytest, has_ruff = _python_tooling_flags(root)
+        stacks.append(f"Python ({'pytest' if has_pytest else 'unittest'})")
+        if has_pytest:
+            cmds.append("Single test: pytest <path/to/test_file.py> -q")
+        else:
+            cmds.append("Single test: python3 -m unittest <tests/test_file.py>")
+            cmds.append("Test suite:  python3 -m unittest discover -s tests")
+        if has_ruff:
             cmds.append("Lint/Check:  ruff check .")
 
     if (root / "go.mod").is_file():
@@ -104,6 +181,14 @@ def detect_stack_and_commands(root: Path) -> tuple[list[str], list[str]]:
         stacks.append("Swift / Apple")
         if (root / "Package.swift").is_file():
             cmds.append("Swift test:  swift test --filter <TargetTests>")
+
+    mk_targets = _detect_make_or_just_targets(root)
+    if mk_targets:
+        if not stacks:
+            stacks.append("Makefile / Taskfile")
+        for label, cmd_str in mk_targets:
+            if not any(cmd_str in existing for existing in cmds):
+                cmds.append(f"Make {label:7s} {cmd_str}")
 
     return stacks, cmds
 

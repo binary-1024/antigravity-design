@@ -1,7 +1,7 @@
 {
   "name": "agy-project-pilot",
   "displayName": "Antigravity Project Pilot",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "Command-Center engineering workflow for Google Antigravity: right-sized task triage, Orchestrator & Swarm coordination, disk-backed project memory, and anti-hallucination specs.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [

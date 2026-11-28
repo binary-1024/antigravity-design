@@ -42,11 +42,13 @@ Without `AGENTS.md`, every new conversation (and every fresh Swarm worker!) wast
 4. **Communication & Workflow Preferences**:
    - Preferred language (e.g. respond in Chinese, keep code comments/identifiers in English).
 
-Use [init_agy_project.py](../scripts/init_agy_project.py) (`python3 <skill_dir>/scripts/init_agy_project.py --target .`) to auto-detect stack commands and scaffold a clean `AGENTS.md`.
+Use [init_agy_project.py](../scripts/init_agy_project.py) (`python3 ~/.gemini/config/plugins/agy-project-pilot/skills/agy-project-pilot/scripts/init_agy_project.py --target .`) to auto-detect stack commands and scaffold a clean `AGENTS.md`.
 
 ---
 
-## 3. Fact-Locked Pipeline for Technical Specs, RFCs & Long-Form Docs
+## 3. Fact-Locked Pipeline for Large Technical Specs, RFCs & Long-Form Docs
+
+> **Scope Gate**: Use this full 4-stage `facts.md` folder pipeline **only** for multi-source (3+ input files) or long-form (3,000+ words) specs/books. For short specs derived from 1–2 small source files, write the output document directly with exact `file:line` citations and `TODO(confirm)` / `【待补】` placeholders — do not create intermediate `facts.md` files or run preflight scripts.
 
 High-capability models (including Gemini 4 Argon / Pro-class models) can sound authoritative while fabricating citations or edge-case behavior when source material is missing. Never draft 5,000+ word RFCs, architecture docs, or books in a single freeform chat turn.
 

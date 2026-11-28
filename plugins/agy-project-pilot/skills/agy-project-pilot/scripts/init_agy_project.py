@@ -11,26 +11,48 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
 
+def _python_tooling_flags(root: Path) -> tuple[bool, bool]:
+    blob_parts: list[str] = []
+    for candidate in [root / "pyproject.toml", *sorted(root.glob("requirements*.txt")), root / "setup.cfg"]:
+        if candidate.is_file():
+            blob_parts.append(candidate.read_text(encoding="utf-8", errors="replace").lower())
+    blob = "\n".join(blob_parts)
+    has_pytest = ("pytest" in blob) or (root / "pytest.ini").is_file() or (root / "conftest.py").is_file()
+    has_ruff = ("ruff" in blob) or (root / "ruff.toml").is_file() or (root / ".ruff.toml").is_file()
+    return has_pytest, has_ruff
+
+
+def _make_targets(root: Path) -> set[str]:
+    for mk_name in ("Makefile", "GNUmakefile"):
+        mk = root / mk_name
+        if mk.is_file():
+            txt = mk.read_text(encoding="utf-8", errors="replace")
+            return {m.group(1) for m in re.finditer(r"^([A-Za-z0-9_.-]+)\s*:(?!=)", txt, re.MULTILINE)}
+    return set()
+
+
 def detect_commands(root: Path) -> dict[str, str]:
     cmds = {
-        "install": "# TODO: e.g. npm install / uv sync",
-        "single_test": "# TODO: e.g. npx vitest run <file> / pytest <file> -q",
-        "typecheck_lint": "# TODO: e.g. npm run typecheck && npm run lint",
-        "full_test": "# TODO: e.g. npm test / pytest / go test -race ./...",
-        "dev_server": "# TODO: e.g. npm run dev",
+        "install": "# TODO(confirm): e.g. npm install / uv sync",
+        "single_test": "# TODO(confirm): e.g. npx vitest run <file> / python3 -m unittest <file>",
+        "typecheck_lint": "# TODO(confirm): e.g. npm run typecheck && npm run lint",
+        "full_test": "# TODO(confirm): e.g. npm test / pytest / go test -race ./...",
+        "dev_server": "# TODO(confirm): e.g. npm run dev",
     }
 
     pkg_json = root / "package.json"
-    if pkg_json.is_file():
+    is_pnpm_ws = (root / "pnpm-workspace.yaml").is_file()
+    if pkg_json.is_file() or is_pnpm_ws:
         try:
-            data = json.loads(pkg_json.read_text(encoding="utf-8", errors="replace"))
+            data = json.loads(pkg_json.read_text(encoding="utf-8", errors="replace")) if pkg_json.is_file() else {}
         except Exception:
             data = {}
-        pm = "pnpm" if (root / "pnpm-lock.yaml").exists() else (
+        pm = "pnpm" if (is_pnpm_ws or (root / "pnpm-lock.yaml").exists()) else (
             "yarn" if (root / "yarn.lock").exists() else (
                 "bun" if (root / "bun.lockb").exists() or (root / "bun.lock").exists() else "npm"
             )
@@ -38,14 +60,37 @@ def detect_commands(root: Path) -> dict[str, str]:
         run_p = f"{pm} run " if pm == "npm" else f"{pm} "
         scripts = data.get("scripts", {}) if isinstance(data, dict) else {}
         deps = {**(data.get("dependencies") or {}), **(data.get("devDependencies") or {})} if isinstance(data, dict) else {}
+        is_monorepo = is_pnpm_ws or bool(isinstance(data, dict) and data.get("workspaces")) or (root / "turbo.json").is_file()
 
+        sub_deps: dict = {}
+        sample_pkg_test = None
+        if is_monorepo:
+            for sp_path in sorted(root.glob("*/*/package.json")):
+                if "node_modules" in sp_path.parts:
+                    continue
+                try:
+                    sp = json.loads(sp_path.read_text(encoding="utf-8", errors="replace"))
+                except Exception:
+                    continue
+                if isinstance(sp, dict):
+                    sub_deps.update(sp.get("dependencies") or {})
+                    sub_deps.update(sp.get("devDependencies") or {})
+                    if not sample_pkg_test and isinstance(sp.get("scripts"), dict) and "test" in sp["scripts"]:
+                        sample_pkg_test = sp.get("name")
+
+        all_deps = {**sub_deps, **deps}
         cmds["install"] = f"{pm} install"
-        if "vitest" in deps:
+        if "vitest" in all_deps:
             cmds["single_test"] = "npx vitest run <path/to/file.test.ts>"
-        elif "jest" in deps:
+        elif "jest" in all_deps:
             cmds["single_test"] = "npx jest <path/to/file.test.ts>"
+        elif sample_pkg_test and pm == "pnpm":
+            cmds["single_test"] = f"pnpm --filter {sample_pkg_test} test"
+
         if "test" in scripts:
             cmds["full_test"] = f"{pm} test"
+        elif is_monorepo and pm == "pnpm":
+            cmds["full_test"] = "pnpm -r test"
         if "dev" in scripts:
             cmds["dev_server"] = f"{run_p}dev"
         checks = [f"{run_p}{k}" for k in ("typecheck", "lint") if k in scripts]
@@ -53,11 +98,23 @@ def detect_commands(root: Path) -> dict[str, str]:
             cmds["typecheck_lint"] = " && ".join(checks)
         return cmds
 
-    if (root / "pyproject.toml").is_file() or (root / "requirements.txt").is_file():
-        cmds["install"] = "uv sync" if (root / "uv.lock").exists() else "pip install -r requirements.txt"
-        cmds["single_test"] = "pytest <tests/test_module.py> -q"
-        cmds["typecheck_lint"] = "ruff check ."
-        cmds["full_test"] = "pytest"
+    if (root / "pyproject.toml").is_file() or bool(list(root.glob("requirements*.txt"))):
+        has_pytest, has_ruff = _python_tooling_flags(root)
+        if (root / "uv.lock").exists():
+            cmds["install"] = "uv sync"
+        elif (root / "requirements.txt").exists():
+            cmds["install"] = "pip install -r requirements.txt"
+        else:
+            cmds["install"] = "pip install -e ."
+
+        if has_pytest:
+            cmds["single_test"] = "pytest <tests/test_module.py> -q"
+            cmds["full_test"] = "pytest"
+        else:
+            cmds["single_test"] = "python3 -m unittest <tests/test_module.py>"
+            cmds["full_test"] = "python3 -m unittest discover -s tests"
+
+        cmds["typecheck_lint"] = "ruff check ." if has_ruff else "python3 -m compileall -q ."
         return cmds
 
     if (root / "go.mod").is_file():
@@ -73,6 +130,17 @@ def detect_commands(root: Path) -> dict[str, str]:
         cmds["typecheck_lint"] = "cargo check --all-targets"
         cmds["full_test"] = "cargo test"
         return cmds
+
+    mk = _make_targets(root)
+    if mk:
+        if "test" in mk:
+            cmds["full_test"] = "make test"
+            cmds["single_test"] = "make unit-test" if "unit-test" in mk else "make test"
+        checks = [f"make {k}" for k in ("typecheck", "lint", "check") if k in mk]
+        if checks:
+            cmds["typecheck_lint"] = " && ".join(checks)
+        if "dev" in mk:
+            cmds["dev_server"] = "make dev"
 
     return cmds
 
