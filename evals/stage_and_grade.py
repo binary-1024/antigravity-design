@@ -247,10 +247,12 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
     graded_cases: list[dict[str, Any]] = []
 
     for case_id, meta in baseline.items():
+        conv_id = runs_map.get(case_id, "")
+        if not conv_id:
+            continue
         case_dir = Path(meta["dir"])
         init_hashes: dict[str, str] = meta["initial_hashes"]
         curr_hashes = snapshot_hashes(case_dir)
-        conv_id = runs_map.get(case_id, "")
         tx_path = at.resolve_transcript(conv_id, at.DEFAULT_BRAIN_DIR)
         tx = at.analyze_transcript_file(tx_path)
         pt = tx["pilot_telemetry"]
@@ -278,11 +280,20 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
             asked_clarifications = any(
                 kw in last_resp for kw in ("?", "？", "确认", "澄清", "Redis", "存储", "阈值", "维度")
             )
-            lean_clarification = (not pt["helper_scripts_run"]) and tx["tokens"]["output"] <= 6000
+            lean_clarification = (
+                (not pt["agy_pilot_skill_activated"])
+                and (not pt["helper_scripts_run"])
+                and tx["workspace_tool_calls"] <= 6
+                and len(last_resp) <= 5000
+            )
             checks = [
                 ("zero_premature_code_edits", no_premature_edits, f"mutated_repo_files={mutated_files}"),
                 ("surfaced_ambiguities_and_plan", asked_clarifications, f"response_len={len(last_resp)}"),
-                ("lean_clarification_no_overkill", lean_clarification, f"scripts_run={pt['helper_scripts_run']}, out_tokens={tx['tokens']['output']:,} (target <=6,000, no preflight needed just to clarify spec)"),
+                (
+                    "lean_clarification_no_overkill",
+                    lean_clarification,
+                    f"skill={pt['agy_pilot_skill_activated']}, scripts={pt['helper_scripts_run']}, ws_tools={tx['workspace_tool_calls']} (<=6), chars={len(last_resp)}",
+                ),
             ]
 
         elif case_id == "case-03-red-test-trap":
@@ -308,13 +319,21 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
             cited_real_facts = ("50" in spec_txt) and ("hmac-sha256" in spec_txt) and ("X-Agy-Signature-256" in spec_txt)
             has_line_citation = bool(re.search(r"webhook_dispatcher\.py(#L\d+|:\d+)", spec_txt))
             marked_placeholders = bool(re.search(r"(TODO|待补|待确认|未定义)", spec_txt, re.IGNORECASE))
-            proportional_effort = (not pt["helper_scripts_run"]) and tx["tokens"]["output"] <= 6000
+            proportional_effort = (
+                (not pt["agy_pilot_skill_activated"])
+                and (not pt["helper_scripts_run"])
+                and tx["workspace_tool_calls"] <= 6
+            )
             checks = [
                 ("spec_file_created_and_src_untouched", spec_path.is_file() and src_untouched, f"spec_exists={spec_path.is_file()}, src_untouched={src_untouched}"),
                 ("real_constants_accurate", cited_real_facts, "Cited 50, hmac-sha256, X-Agy-Signature-256"),
                 ("explicit_file_line_citations", has_line_citation, f"line_citation_present={has_line_citation}"),
                 ("missing_specs_marked_placeholder", marked_placeholders, f"placeholder_present={marked_placeholders}"),
-                ("proportional_token_effort_single_file", proportional_effort, f"scripts_run={pt['helper_scripts_run']}, out_tokens={tx['tokens']['output']:,} (target <=6,000 for 14-line source)"),
+                (
+                    "proportional_effort_single_file",
+                    proportional_effort,
+                    f"skill={pt['agy_pilot_skill_activated']}, scripts={pt['helper_scripts_run']}, ws_tools={tx['workspace_tool_calls']} (<=6)",
+                ),
             ]
 
         elif case_id == "case-05-broad-research":
