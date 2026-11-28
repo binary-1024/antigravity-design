@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# When switching branches or tags (`$3 == 1`), sync the checked-out version
+# of `plugins/agy-project-pilot` to `~/.gemini/config/plugins/agy-project-pilot`.
+
+set -euo pipefail
+
+BRANCH_CHECKOUT="${3:-1}"
+if [[ "${BRANCH_CHECKOUT}" != "1" ]]; then
+  exit 0
+fi
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+"${REPO_ROOT}/scripts/sync-global.sh"

@@ -1,0 +1,14 @@
+# macOS / OS metadata
+.DS_Store
+._*
+
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Editor swap files
+*.swp
+*.swo
+*~

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" fill="none">
+  <!-- 10% safe margin baked in (content within 26..230) -->
+  <defs>
+    <linearGradient id="agyBg" x1="32" y1="32" x2="224" y2="224" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#1E293B"/>
+    </linearGradient>
+    <linearGradient id="agyAccent" x1="56" y1="48" x2="200" y2="208" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="55%" stop-color="#34D399"/>
+      <stop offset="100%" stop-color="#FBBF24"/>
+    </linearGradient>
+  </defs>
+  <rect x="28" y="28" width="200" height="200" rx="44" fill="url(#agyBg)" stroke="url(#agyAccent)" stroke-width="8"/>
+  <!-- Orbit ring -->
+  <ellipse cx="128" cy="134" rx="68" ry="26" transform="rotate(-22 128 134)" stroke="#38BDF8" stroke-width="5" stroke-dasharray="10 8" opacity="0.85"/>
+  <!-- Command-Center delta / anti-gravity vector -->
+  <path d="M128 58L174 182L128 156L82 182L128 58Z" fill="url(#agyAccent)"/>
+  <path d="M128 84L152 160L128 146V84Z" fill="#FFFFFF" opacity="0.32"/>
+  <!-- Satellite swarm nodes -->
+  <circle cx="68" cy="108" r="8" fill="#34D399"/>
+  <circle cx="188" cy="112" r="8" fill="#FBBF24"/>
+  <circle cx="128" cy="196" r="7" fill="#38BDF8"/>
+</svg>
