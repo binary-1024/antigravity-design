@@ -9,6 +9,8 @@
 ```text
 antigravity-design/
 ├── VERSION                                  # 当前语义化版本号（与 plugin.json 同步）
+├── docs/
+│   └── methodology-and-design-rationale.md  # 十大核心设计点的背景、动机、目标与实测效果方法论档案
 ├── Google-Antigravity-高效使用实战总结.md     # @GeekCatX 实战手册结构化分析总结
 ├── data/                                    # 原始教程网页归档
 ├── plugins/
