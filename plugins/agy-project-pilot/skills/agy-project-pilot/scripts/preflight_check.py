@@ -193,6 +193,39 @@ def detect_stack_and_commands(root: Path) -> tuple[list[str], list[str]]:
     return stacks, cmds
 
 
+def detect_subshell_path_gaps() -> tuple[list[str], list[str]]:
+    """Detect developer binaries residing outside minimal non-login PATH (/usr/bin:/bin)."""
+    home = Path.home()
+    nvm_bins = sorted((home / ".nvm" / "versions" / "node").glob("*/bin"), reverse=True)[:1] if (home / ".nvm" / "versions" / "node").is_dir() else []
+    candidate_dirs = [
+        home / ".local" / "bin",
+        Path("/opt/homebrew/bin"),
+        Path("/usr/local/bin"),
+        Path("/usr/local/go/bin"),
+        home / ".cargo" / "bin",
+        home / ".volta" / "bin",
+        *nvm_bins,
+    ]
+    base_dirs = {Path("/usr/bin"), Path("/bin"), Path("/usr/sbin"), Path("/sbin")}
+    key_bins = ("rg", "uv", "node", "pnpm", "npx", "go", "cargo", "just")
+
+    needed_dirs: list[str] = []
+    found_tools: list[str] = []
+
+    for b in key_bins:
+        if any((bd / b).is_file() for bd in base_dirs):
+            continue
+        for cd in candidate_dirs:
+            if (cd / b).is_file():
+                pretty_dir = str(cd).replace(str(home), "$HOME")
+                if pretty_dir not in needed_dirs:
+                    needed_dirs.append(pretty_dir)
+                found_tools.append(f"{b} ({pretty_dir}/{b})")
+                break
+
+    return needed_dirs, found_tools
+
+
 def audit_rules_and_customizations(root: Path) -> dict:
     rule_files: list[Path] = []
     for name in ("AGENTS.md", "GEMINI.md"):
@@ -277,6 +310,14 @@ def main() -> int:
         print("[Fast Verification Candidates for Orchestrator / Verifier]")
         for c in cmds:
             print(f"    - {c}")
+
+    # 3b. Non-login Subshell PATH Gaps
+    needed_dirs, found_tools = detect_subshell_path_gaps()
+    if needed_dirs:
+        export_stmt = f'export PATH="{":".join(needed_dirs)}:$PATH"'
+        print("\n[Subshell PATH] Extra directories required in non-login zsh:")
+        print(f"    - Detected tools: {', '.join(found_tools)}")
+        print(f"    - Recommended prefix: {export_stmt}")
 
     # 4. Customizations & Rule Budget
     cust = audit_rules_and_customizations(root)

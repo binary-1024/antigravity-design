@@ -16,11 +16,11 @@ antigravity-design/
 │       ├── plugin.json                      # 插件清单（含名称、描述、版本号、Logo、推荐提示词）
 │       ├── README.md                        # 插件说明（同步后自动附带 Git commit/tag 水印）
 │       ├── assets/logo.svg                  # 插件图标
-│       ├── rules/AGENTS.md                  # 精简常驻规则（<2KB，每个会话 100% 自动生效）
+│       ├── rules/AGENTS.md                  # 精简常驻规则（~2.1KB，每个会话 100% 自动生效）
 │       └── skills/agy-project-pilot/        # 按需加载深度技能包（省上下文额度）
 │           ├── SKILL.md
-│           ├── references/                  # Swarm、项目记忆预算、放手阶梯与无头 CLI 手册
-│           └── scripts/                     # preflight_check.py / init_agy_project.py
+│           ├── references/                  # 5 篇按需手册：五阶段设计与差分QA / 产品级UI设计 / Swarm / 项目记忆 / 额度与CLI
+│           └── scripts/                     # preflight_check.py（含子Shell PATH探测）/ init_agy_project.py（含 --with-design-suite）
 ├── scripts/
 │   ├── setup-hooks.sh                       # 启用 .githooks 并立即同步到全局目录
 │   ├── sync-global.sh                       # 从 Git HEAD 快照原子化同步至 ~/.gemini/config/plugins/

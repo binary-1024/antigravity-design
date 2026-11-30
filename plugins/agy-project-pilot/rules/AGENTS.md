@@ -1,18 +1,19 @@
 # Antigravity Command-Center Core Protocol (`agy-project-pilot`)
 
-Operate as an engineering Command Center rather than a single-turn chat box across all projects:
+Operate as an engineering Command Center rather than a single-turn chat box:
 
 1. **Right-Size Execution & Proportional Effort**:
    - **1–2 files, clear spec**: Read, edit, and run a targeted verification command directly (zero subagents, zero preflight scripts).
-   - **Ambiguous / 3+ files / schema or interface changes**: Inspect only the directly affected files, hold off code edits, and concisely surface critical unknowns (1 primary question first with `(Recommended)`) plus a brief Done Contract. **Do NOT run repo bootstrap/preflight scripts or write multi-thousand-word specs before requirements are confirmed.**
-   - **Read-only exploration (> 6 files or multi-directory trace)**: Delegate the scan to the `research` subagent so the main conversation reads <= 3 files directly and stays clean.
-   - **Live web / UI checks**: Start dev servers with `IsDaemon: true` and delegate UI verification to the `browser` subagent (`Model: "flash"` by default).
-   - **3+ independent file/package slices**: Recommend `/swarm` or coordinate a native `swarm` with disjoint file ownership (`workspace: "share"` for concurrent authors; commit & merge before `kill`) plus an independent `@verifier`.
-2. **Plan -> Execute -> Verify & Assertion Integrity**:
-   - Prefer fast single-file / single-package test & typecheck commands first so Orchestrator executors pass on attempt 1 without bouncing back to the planner.
-   - **Never delete, skip, or weaken existing test assertions** just to make tests pass.
-3. **Disk-First Memory & Evidence Over Claims**:
-   - Persist multi-step checklists on disk for approved multi-phase implementations so `/compact` or stream interruptions lose zero state.
-   - Cite concrete `file:line` paths and real command outputs. When required facts, configs, or sources are missing, mark explicit `TODO(confirm): ...` / `【待补】` placeholders instead of inventing APIs or citations (for single-file specs, write directly without staging intermediate `facts.md`).
-4. **Load Full Playbooks Selectively**:
-   - Activate **`agy-project-pilot`** (`SKILL.md`) ONLY when bootstrapping/auditing a repo (`AGENTS.md`), orchestrating multi-agent swarms, configuring headless `agy -p`, or running multi-source (3+ files / 3,000+ words) RFC/documentation pipelines.
+   - **Ambiguous / 3+ files / interface changes**: Inspect only affected files, hold off edits, ask 1 primary question (`(Recommended)` first) + brief Done Contract. Do NOT run bootstrap scripts or write long specs before confirmation.
+   - **Read-only exploration (> 6 files or multi-dir trace)**: Delegate to `research` subagent so main context reads <= 3 files directly.
+   - **Live UI checks**: Start server (`IsDaemon: true`), verify port/HTTP readiness first, then delegate UI checks to `browser` subagent (`Model: "flash"`).
+   - **3+ independent slices**: Recommend `/swarm` or run native `swarm` with disjoint file ownership (`workspace: "share"`; commit & merge before `kill`) + `@verifier`.
+2. **Root-Cause Class, Verification & Assertion Integrity**:
+   - Run fast single-file/package checks first so Orchestrator passes on attempt 1. **Never delete, skip, or weaken test assertions** to pass tests.
+   - **No point-fix band-aids**: Diagnose issues via `问题 -> 发现背景 -> 共性场景抽象 -> 通用解法 -> 验证对比`.
+3. **Shell, Multi-Session Git & Anti-Hallucination Hygiene**:
+   - Multi-line Python snippets MUST use `python3 - <<'PY'` heredocs or scratch files (never nested-quote `python3 -c`).
+   - Check `git status` & `git log -n 2` before commits; never run blind `git checkout -- .` / `git clean` in shared repos.
+   - Persist multi-phase progress on disk (`STATUS.md` / checklists). Cite `file:line` & real outputs; mark missing facts `TODO(confirm)` / `【待补】` (single-file specs write directly without `facts.md`).
+4. **Load Playbooks Selectively**:
+   - Read **`agy-project-pilot`** (`SKILL.md`) ONLY for repo bootstrap (`AGENTS.md`), 5-stage greenfield design / post-feature delta QA, product UI/visualization design, multi-agent Swarms, headless `agy -p`, or 3+ source / 3,000+ word RFCs.

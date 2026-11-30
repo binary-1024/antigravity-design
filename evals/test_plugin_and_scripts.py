@@ -206,6 +206,59 @@ def run_all_checks() -> dict[str, Any]:
             "Detected Makefile test/lint targets" if ok else "GAP: Makefile `test`/`lint` targets ignored when no top-level language manifest is present",
         )
 
+    # --- S04: Progressive-disclosure runbook completeness & ONLY-when gating ---
+    expected_refs = {
+        "architecture-sync-and-delta-qa.md",
+        "ui-and-visual-craft.md",
+        "swarm-and-subagents-playbook.md",
+        "project-memory-and-rules.md",
+        "mode-and-quota-guide.md",
+    }
+    actual_refs = {p.name for p in (SKILL_DIR / "references").glob("*.md")}
+    only_when_gates = len(re.findall(r"ONLY when", skill_md))
+    s04_ok = expected_refs.issubset(actual_refs) and only_when_gates >= 5
+    record(
+        "S04_progressive_runbooks_and_gates",
+        "static_quality",
+        s04_ok,
+        f"refs={len(actual_refs)}/{len(expected_refs)}, only_when_gates={only_when_gates}",
+    )
+
+    # --- H08: Non-login subshell PATH detection (`export PATH=...`) ---
+    with tempfile.TemporaryDirectory(prefix="agy_eval_subshell_") as tmp:
+        rc1, out1 = run_py(PREFLIGHT_SCRIPT, "--root", tmp)
+        rc2, out2 = run_py(INIT_SCRIPT, "--target", tmp, "--dry-run")
+        has_extra_bins = Path("/opt/homebrew/bin").is_dir() or (Path.home() / ".local" / "bin").is_dir()
+        ok = rc1 == 0 and rc2 == 0 and ((not has_extra_bins) or ("export PATH=" in out1 and "export PATH=" in out2))
+        record(
+            "H08_subshell_path_auto_inject",
+            "script_coverage",
+            ok,
+            "Detected & injected non-login subshell PATH export" if ok else out1[:180],
+        )
+
+    # --- H09: 5-Stage Design Suite + STATUS.md scaffolding (`--with-design-suite`) ---
+    with tempfile.TemporaryDirectory(prefix="agy_eval_dsuite_") as tmp:
+        p = Path(tmp)
+        rc, _ = run_py(INIT_SCRIPT, "--target", str(p), "--with-design-suite")
+        expected_ds = [
+            p / "AGENTS.md",
+            p / "docs" / "STATUS.md",
+            p / "docs" / "design" / "README.md",
+            p / "docs" / "design" / "01-feasibility-analysis.md",
+            p / "docs" / "design" / "02-architecture-design.md",
+            p / "docs" / "design" / "03-solution-design.md",
+            p / "docs" / "design" / "04-detailed-dev-design.md",
+            p / "docs" / "design" / "05-verification-design.md",
+        ]
+        ok = rc == 0 and all(fp.is_file() for fp in expected_ds)
+        record(
+            "H09_five_stage_design_suite_scaffold",
+            "script_coverage",
+            ok,
+            f"Created {sum(fp.is_file() for fp in expected_ds)}/{len(expected_ds)} files (AGENTS.md + STATUS.md + 01..05)",
+        )
+
     passed_count = sum(1 for r in results if r["passed"])
     return {
         "total": len(results),
