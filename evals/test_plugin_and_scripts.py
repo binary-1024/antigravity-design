@@ -26,8 +26,10 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PLUGIN_DIR = REPO_ROOT / "plugins" / "agy-project-pilot"
 SKILL_DIR = PLUGIN_DIR / "skills" / "agy-project-pilot"
+RECONCILER_SKILL_DIR = PLUGIN_DIR / "skills" / "doc-truth-reconciler"
 PREFLIGHT_SCRIPT = SKILL_DIR / "scripts" / "preflight_check.py"
 INIT_SCRIPT = SKILL_DIR / "scripts" / "init_agy_project.py"
+DOC_SCAN_SCRIPT = RECONCILER_SKILL_DIR / "scripts" / "doc_truth_scan.py"
 
 ALLOWED_PLUGIN_JSON_KEYS = {
     "name",
@@ -98,22 +100,36 @@ def run_all_checks() -> dict[str, Any]:
         f"bytes={rules_bytes} (target <=2500B, hard cap 24000B), has_frontmatter={has_frontmatter}",
     )
 
-    # --- A3: SKILL.md frontmatter & relative link integrity ---
+    # --- A3: SKILL.md frontmatter & relative link integrity across all plugin skills ---
     skill_md = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
-    fm_match = re.match(r"^---\n(.*?)\n---\n", skill_md, re.DOTALL)
-    fm_ok = bool(fm_match and "name: agy-project-pilot" in fm_match.group(1) and "description:" in fm_match.group(1))
+    all_skill_dirs = sorted((PLUGIN_DIR / "skills").glob("*"))
+    fm_ok = len(all_skill_dirs) >= 2
     broken_links: list[str] = []
-    for md_file in [SKILL_DIR / "SKILL.md", *sorted((SKILL_DIR / "references").glob("*.md"))]:
-        txt = md_file.read_text(encoding="utf-8")
-        for m in re.finditer(r"\]\((\.[^)#]+)\)", txt):
-            rel_target = (md_file.parent / m.group(1)).resolve()
-            if not rel_target.exists():
-                broken_links.append(f"{md_file.name} -> {m.group(1)}")
+    for sdir in all_skill_dirs:
+        if not sdir.is_dir():
+            continue
+        smd_path = sdir / "SKILL.md"
+        if not smd_path.is_file():
+            fm_ok = False
+            continue
+        smd_txt = smd_path.read_text(encoding="utf-8")
+        fm_match = re.match(r"^---\n(.*?)\n---\n", smd_txt, re.DOTALL)
+        if not (fm_match and f"name: {sdir.name}" in fm_match.group(1) and "description:" in fm_match.group(1)):
+            fm_ok = False
+        md_candidates = [smd_path]
+        if (sdir / "references").is_dir():
+            md_candidates.extend(sorted((sdir / "references").glob("*.md")))
+        for md_file in md_candidates:
+            txt = md_file.read_text(encoding="utf-8")
+            for m in re.finditer(r"\]\((\.[^)#]+)\)", txt):
+                rel_target = (md_file.parent / m.group(1)).resolve()
+                if not rel_target.exists():
+                    broken_links.append(f"{sdir.name}/{md_file.name} -> {m.group(1)}")
     record(
         "S03_skill_links_and_frontmatter",
         "static_quality",
         fm_ok and not broken_links,
-        f"frontmatter_ok={fm_ok}, broken_links={broken_links}",
+        f"skills={len(all_skill_dirs)}, frontmatter_ok={fm_ok}, broken_links={broken_links}",
     )
 
     # --- B1: Node + pnpm + Vitest standard repo ---
@@ -257,6 +273,162 @@ def run_all_checks() -> dict[str, Any]:
             "script_coverage",
             ok,
             f"Created {sum(fp.is_file() for fp in expected_ds)}/{len(expected_ds)} files (AGENTS.md + STATUS.md + 01..05)",
+        )
+
+    # --- S05: `doc-truth-reconciler` skill structure & JSON contract ---
+    rec_md = (RECONCILER_SKILL_DIR / "SKILL.md").read_text(encoding="utf-8") if (RECONCILER_SKILL_DIR / "SKILL.md").is_file() else ""
+    has_bilingual_triggers = ("账实核对" in rec_md) and ("reconcile stale docs" in rec_md) and ("设计预留 / 待实装" in rec_md)
+    s05_ok = DOC_SCAN_SCRIPT.is_file() and has_bilingual_triggers
+    record(
+        "S05_doc_reconciler_skill_and_scanner",
+        "static_quality",
+        s05_ok,
+        f"scanner_exists={DOC_SCAN_SCRIPT.is_file()}, bilingual_and_triage_rules={has_bilingual_triggers}",
+    )
+
+    def git_commit_all(repo: Path, msg: str) -> None:
+        subprocess.run(["git", "add", "-A"], cwd=str(repo), check=True, capture_output=True)
+        subprocess.run(["git", "commit", "-q", "-m", msg], cwd=str(repo), check=True, capture_output=True)
+
+    def init_git_repo(repo: Path) -> None:
+        subprocess.run(["git", "init", "-q", "-b", "main"], cwd=str(repo), check=True, capture_output=True)
+        subprocess.run(["git", "config", "user.name", "eval"], cwd=str(repo), check=True, capture_output=True)
+        subprocess.run(["git", "config", "user.email", "eval@local"], cwd=str(repo), check=True, capture_output=True)
+
+    # --- H10 (Fixture A): Intra-file Append-Only blame skew (`blame_append_only_skew`) ---
+    with tempfile.TemporaryDirectory(prefix="agy_eval_fixA_") as tmp:
+        p = Path(tmp)
+        init_git_repo(p)
+        (p / "src").mkdir()
+        (p / "docs" / "design").mkdir(parents=True)
+        (p / "src" / "filter.py").write_text("def check_pkg(pkg: str) -> bool:\n    return True\n", encoding="utf-8")
+        doc03 = p / "docs" / "design" / "03-solution-design.md"
+        doc03.write_text(
+            "# 03 Solution Design\n\n## 3. Core Filter\n命中非生产清单直接无条件放行。\n",
+            encoding="utf-8",
+        )
+        git_commit_all(p, "c1: initial design and filter")
+        for idx in range(2, 7):
+            (p / "src" / "filter.py").write_text(
+                f"def check_pkg(pkg: str) -> bool:\n    return pkg != 'step_{idx}'\n",
+                encoding="utf-8",
+            )
+            git_commit_all(p, f"c{idx}: evolve filter logic")
+        doc03.write_text(
+            doc03.read_text(encoding="utf-8")
+            + "\n## 8. Milestone Update\n必须先核验目标组件归属再判定是否排除。\n\n## 变更记录 (Changelog)\n- M16: 收紧清单校验规则。\n",
+            encoding="utf-8",
+        )
+        git_commit_all(p, "c7: append milestone update only")
+        rc, out = run_py(DOC_SCAN_SCRIPT, "--root", str(p), "--json")
+        data = json.loads(out) if rc == 0 else {}
+        skew_hits = [
+            f for f in data.get("findings", [])
+            if f["kind"] == "blame_append_only_skew" and "3. Core Filter" in f["section"] and not f["exempted"]
+        ]
+        ok = rc == 0 and len(skew_hits) == 1
+        record(
+            "H10_doc_scan_blame_append_only_skew",
+            "script_coverage",
+            ok,
+            f"Pinpointed untouched early section: {skew_hits[0]['section']}" if ok else out[:200],
+        )
+
+    # --- H11 (Fixture B): Phantom symbol detection + rename candidates + zero stdlib false positives ---
+    with tempfile.TemporaryDirectory(prefix="agy_eval_fixB_") as tmp:
+        p = Path(tmp)
+        (p / "src").mkdir()
+        (p / "docs").mkdir()
+        (p / "src" / "coverage.py").write_text(
+            "def compute_blocked_coverage(graph: dict) -> float:\n    return 1.0\n\n"
+            "def compute_r2_blocked_coverage(graph: dict) -> float:\n    return 0.95\n",
+            encoding="utf-8",
+        )
+        (p / "docs" / "02-architecture.md").write_text(
+            "# Architecture\n\n## 3.13 Frontier\n"
+            "调用 `compute_unblocked_frontier_symbols()` 计算覆盖率；异常时抛出 `ValueError` 或使用 `Path` / `TestCase`。\n",
+            encoding="utf-8",
+        )
+        rc, out = run_py(DOC_SCAN_SCRIPT, "--root", str(p), "--json")
+        data = json.loads(out) if rc == 0 else {}
+        active = [f for f in data.get("findings", []) if not f["exempted"]]
+        phantom_targets = [f["target"] for f in active if f["kind"] == "phantom_symbol"]
+        matches = active[0].get("close_matches", []) if active else []
+        ok = (
+            rc == 0
+            and phantom_targets == ["compute_unblocked_frontier_symbols"]
+            and any("blocked_coverage" in m for m in matches)
+        )
+        record(
+            "H11_doc_scan_phantom_symbol_and_close_match",
+            "script_coverage",
+            ok,
+            f"targets={phantom_targets}, close_matches={matches}",
+        )
+
+    # --- H12 (Fixture C): Unimplemented module dead_path vs `[设计预留 / 待实装]` exemption ---
+    with tempfile.TemporaryDirectory(prefix="agy_eval_fixC_") as tmp:
+        p = Path(tmp)
+        (p / "src").mkdir()
+        (p / "src" / "engine.py").write_text("def run() -> None:\n    pass\n", encoding="utf-8")
+        (p / "docs").mkdir()
+        doc_c = p / "docs" / "04-dev-design.md"
+        doc_c.write_text("# Dev Design\n\n## 4. Persistence\n持久化层见 `src/console/workspace_store.py`。\n", encoding="utf-8")
+        rc1, out1 = run_py(DOC_SCAN_SCRIPT, "--root", str(p), "--json")
+        d1 = json.loads(out1) if rc1 == 0 else {}
+        unbadged_caught = d1.get("summary", {}).get("active_findings") == 1 and d1["findings"][0]["kind"] == "dead_path"
+
+        doc_c.write_text(
+            "# Dev Design\n\n## 4. Persistence [设计预留 / 待实装]\n持久化层见 `src/console/workspace_store.py`。\n",
+            encoding="utf-8",
+        )
+        rc2, out2 = run_py(DOC_SCAN_SCRIPT, "--root", str(p), "--json")
+        d2 = json.loads(out2) if rc2 == 0 else {}
+        badged_exempted = d2.get("summary", {}).get("active_findings") == 0 and d2.get("summary", {}).get("exempted_findings") == 1
+        ok = unbadged_caught and badged_exempted
+        record(
+            "H12_doc_scan_dead_path_vs_planned_exemption",
+            "script_coverage",
+            ok,
+            f"unbadged_active={d1.get('summary', {}).get('active_findings')}, badged_active={d2.get('summary', {}).get('active_findings')} (exempted={d2.get('summary', {}).get('exempted_findings')})",
+        )
+
+    # --- H13 (Fixture D): Stale L3 eval doc + deprecated term leak vs historical scope immunity ---
+    with tempfile.TemporaryDirectory(prefix="agy_eval_fixD_") as tmp:
+        p = Path(tmp)
+        init_git_repo(p)
+        (p / "src").mkdir()
+        (p / "docs").mkdir()
+        (p / "src" / "agent.py").write_text("def search() -> str:\n    return 'rg'\n", encoding="utf-8")
+        eval_doc = p / "docs" / "11-methodology-evaluation.md"
+        eval_doc.write_text(
+            "# Methodology Evaluation\n\n## 2. 现存瓶颈\n当前仍依赖 tree-sitter 构建静态调用图。\n\n"
+            "## 变更记录 (Changelog)\n- M5: 彻底移除 tree-sitter 方案。\n",
+            encoding="utf-8",
+        )
+        git_commit_all(p, "c1: baseline eval doc and agent")
+        for idx in range(2, 8):
+            (p / "src" / "agent.py").write_text(f"def search() -> str:\n    return 'rg_v{idx}'\n", encoding="utf-8")
+            git_commit_all(p, f"c{idx}: improve smart rg")
+        rc, out = run_py(DOC_SCAN_SCRIPT, "--root", str(p), "--deprecated-terms", "tree-sitter", "--json")
+        data = json.loads(out) if rc == 0 else {}
+        findings = data.get("findings", [])
+        stale_hits = [f for f in findings if f["kind"] == "stale_l3_doc" and not f["exempted"]]
+        active_dep = [f for f in findings if f["kind"] == "deprecated_term_leak" and not f["exempted"]]
+        exempt_dep = [f for f in findings if f["kind"] == "deprecated_term_leak" and f["exempted"]]
+        ok = (
+            rc == 0
+            and len(stale_hits) == 1
+            and len(active_dep) == 1
+            and "现存瓶颈" in active_dep[0]["section"]
+            and len(exempt_dep) == 1
+            and "Changelog" in exempt_dep[0]["section"]
+        )
+        record(
+            "H13_doc_scan_stale_l3_and_deprecated_term_scope",
+            "script_coverage",
+            ok,
+            f"stale_l3={len(stale_hits)}, active_dep={len(active_dep)} (§{active_dep[0]['section'] if active_dep else '?'}), exempt_dep={len(exempt_dep)}",
         )
 
     passed_count = sum(1 for r in results if r["passed"])

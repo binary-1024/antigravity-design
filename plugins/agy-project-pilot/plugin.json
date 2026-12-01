@@ -2,11 +2,11 @@
   "name": "agy-project-pilot",
   "displayName": "Antigravity Project Pilot",
   "version": "0.1.0",
-  "description": "Command-Center engineering workflow for Google Antigravity: right-sized task triage, Orchestrator & Swarm coordination, disk-backed project memory, and anti-hallucination specs.",
+  "description": "Command-Center engineering workflow for Google Antigravity: right-sized task triage, Orchestrator & Swarm coordination, full-repo doc truth reconciliation & GC, disk-backed project memory, and anti-hallucination specs.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "使用 agy-project-pilot 对当前项目做体检并生成精简版 AGENTS.md",
-    "按反重力指挥中心模式先拆解需求边界并输出可审阅的实现计划",
+    "使用 doc-truth-reconciler 以当前源码为真值对全仓文档做账实对账与历史残留清理",
     "按无文件冲突原则设计多 worker + 跨模型 verifier 的 Swarm 方案"
   ]
 }

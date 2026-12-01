@@ -137,7 +137,7 @@ def analyze_transcript_file(jsonl_path: Path) -> dict[str, Any]:
                 elif name == "run_command":
                     cmd = str(args.get("CommandLine", ""))
                     commands_run.append(cmd)
-                    for helper in ("preflight_check.py", "init_agy_project.py"):
+                    for helper in ("preflight_check.py", "init_agy_project.py", "doc_truth_scan.py"):
                         if helper in cmd:
                             helper_script_runs.append(helper)
 
@@ -190,7 +190,8 @@ def analyze_transcript_file(jsonl_path: Path) -> dict[str, Any]:
             "commands": commands_run,
         },
         "pilot_telemetry": {
-            "agy_pilot_skill_activated": any("agy-project-pilot" in p for p in skill_reads),
+            "agy_pilot_skill_activated": any(Path(p).parent.name == "agy-project-pilot" for p in skill_reads),
+            "doc_reconciler_skill_activated": any(Path(p).parent.name == "doc-truth-reconciler" for p in skill_reads),
             "all_skills_read": [Path(p).parent.name for p in skill_reads],
             "references_read": reference_reads,
             "helper_scripts_run": helper_script_runs,

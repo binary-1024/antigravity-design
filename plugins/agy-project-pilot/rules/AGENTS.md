@@ -15,5 +15,7 @@ Operate as an engineering Command Center rather than a single-turn chat box:
    - Multi-line Python snippets MUST use `python3 - <<'PY'` heredocs or scratch files (never nested-quote `python3 -c`).
    - Check `git status` & `git log -n 2` before commits; never run blind `git checkout -- .` / `git clean` in shared repos.
    - Persist multi-phase progress on disk (`STATUS.md` / checklists). Cite `file:line` & real outputs; mark missing facts `TODO(confirm)` / `【待补】` (single-file specs write directly without `facts.md`).
+   - **In-Place Doc Sync**: Overwrite superseded doc clauses in place (never append-only); badge unbuilt designs `[设计预留 / 待实装]`.
 4. **Load Playbooks Selectively**:
    - Read **`agy-project-pilot`** (`SKILL.md`) ONLY for repo bootstrap (`AGENTS.md`), 5-stage greenfield design / post-feature delta QA, product UI/visualization design, multi-agent Swarms, headless `agy -p`, or 3+ source / 3,000+ word RFCs.
+   - Read **`doc-truth-reconciler`** (`SKILL.md`) ONLY for full-repo doc GC, code-to-doc truth audits, milestone closeouts, or pre-roadmap checks.

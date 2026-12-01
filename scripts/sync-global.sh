@@ -41,8 +41,8 @@ trap cleanup EXIT
 # Extract clean committed snapshot from HEAD (strip `plugins/agy-project-pilot/` prefix)
 git archive HEAD "${PLUGIN_REL_PATH}" | tar -x -C "${STAGE_DIR}" --strip-components=2
 
-# Ensure helper scripts remain executable
-chmod +x "${STAGE_DIR}/skills/${PLUGIN_DIR_NAME}/scripts/"*.py 2>/dev/null || true
+# Ensure helper scripts across all plugin skills remain executable
+chmod +x "${STAGE_DIR}"/skills/*/scripts/*.py 2>/dev/null || true
 
 VERSION_STR="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "${STAGE_DIR}/plugin.json")"
 GIT_REF="$(git describe --tags --always 2>/dev/null || git rev-parse --short HEAD)"

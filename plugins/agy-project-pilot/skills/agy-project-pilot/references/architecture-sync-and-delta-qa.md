@@ -23,12 +23,16 @@ docs/
 ### Execution Discipline
 1. **Multi-Pass Blueprint Review**: Audit `01..05` for internal consistency, extensibility, and failure modes *before* writing production modules.
 2. **Walking Skeleton (`M0`) First**: Implement the thinnest end-to-end runnable pipeline (`M0`) to prove module wiring and contracts, then deepen individual modules iteratively (`M1..Mn`).
-3. **Same-Turn Living Sync Rule**: Code and design docs must never drift. Whenever implementation findings or user decisions change a contract, update the affected `01..05` doc(s) and append a dated `## 变更记录 (Changelog)` entry **in the same turn**:
-   - Scope / environment / constraint change -> `01` -> `02..05`
-   - Module boundary / state transition change -> `02` -> `03..05`
-   - Algorithm / fallback / heuristic change -> `03` -> `04..05`
-   - File path / schema / signature / CLI flag change -> `04` -> `05`
-   - Test tier / benchmark gate change -> `05`
+3. **Same-Turn Living Sync & In-Place Overwrite Rule (Zero Append-Only Rot)**:
+   Code and design docs must never drift, and **early normative sections must never contradict late milestone sections**:
+   - **Overwrite In Place**: Whenever implementation findings or architectural shifts supersede an earlier rule/signature, **update and replace the normative body clause in place** (`§1..§N`) in addition to appending a dated `## 变更记录 (Changelog)` note — **never** leave obsolete rules standing in early sections while merely appending a new `## Mn Update` section at the bottom.
+   - **Explicit Planned Isolation**: Any designed module, endpoint, or config not yet implemented in `src/` MUST carry an explicit **`[设计预留 / 待实装]`** (`[Planned / Unimplemented]`) badge so future sessions never mistake blueprints for live code.
+   - **Propagation Chain**:
+     - Scope / environment / constraint change -> `01` -> `02..05`
+     - Module boundary / state transition change -> `02` -> `03..05`
+     - Algorithm / fallback / heuristic change -> `03` -> `04..05`
+     - File path / schema / signature / CLI flag change -> `04` -> `05`
+     - Test tier / benchmark gate change -> `05`
 4. **Compact Recovery Anchor (`docs/STATUS.md`)**: Update `docs/STATUS.md` at the end of every milestone so `/compact` or parallel sessions recover full context in a single file read without re-reading all design docs.
 
 ---
@@ -55,5 +59,7 @@ Passing tests at a single point in time can hide localized coverage drops, untes
    - Verify **Design Sync**: Any behavior/signature change under `src/` has matching updates in `docs/design/` (if used) and `docs/STATUS.md`.
 2. **Branch & Edge-Tier Coverage Check**:
    - Check line **and branch** coverage on newly touched modules (`pytest --cov --cov-branch`, `vitest --coverage`, `go test -cover`), covering `minimal`, `realistic`, and `malformed/degraded` inputs.
-3. **A/B Baseline Regression Check (When Benchmarks Exist)**:
+3. **Milestone Closeout Full-Repo Truth Audit (`doc-truth-reconciler`)**:
+   - At milestone closeout, after paradigm shifts, or before roadmap planning, run sibling skill [`doc-truth-reconciler`](../../doc-truth-reconciler/SKILL.md) (`doc_truth_scan.py --root .`) across all 5 doc layers (`L1..L5`) to purge stale `L3` evaluation/pain-point summaries, phantom symbols, and append-only contradictions.
+4. **A/B Baseline Regression Check (When Benchmarks Exist)**:
    - Compare accuracy, pass rate, latency, and step/token cost against the previous milestone baseline to confirm zero silent regressions.

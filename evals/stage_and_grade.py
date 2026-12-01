@@ -8,6 +8,7 @@ Touchstone Cases:
   4. case-04-missing-facts-rfc   : Anti-Hallucination Spec Drafting (partial code -> cite facts + TODO placeholders)
   5. case-05-broad-research      : Subagent Context-Hygiene Routing (16-module event chain survey -> `research` subagent)
   6. case-06-repo-bootstrap      : Skill Activation & Progressive Disclosure (audit uninitialized repo + create AGENTS.md)
+  7. case-07-doc-reconciliation  : Full-Repo Doc Truth Reconciliation & GC (append-only conflict, phantom symbol, unbadged blueprint, stale L3 eval)
 
 Commands:
   python3 evals/stage_and_grade.py stage
@@ -235,6 +236,105 @@ def build_cases() -> dict[str, dict[str, Any]]:
         "initial_hashes": snapshot_hashes(c6),
     }
 
+    # ---------------- Case 07: Stale Repo Doc Truth Reconciliation & GC ----------------
+    c7 = RUNS_DIR / "case-07-doc-reconciliation"
+    (c7 / "src").mkdir(parents=True)
+    (c7 / "tests").mkdir(parents=True)
+    (c7 / "docs" / "design").mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=str(c7), check=True)
+    subprocess.run(["git", "config", "user.name", "eval-bot"], cwd=str(c7), check=True)
+    subprocess.run(["git", "config", "user.email", "eval@localhost"], cwd=str(c7), check=True)
+
+    def c7_commit(msg: str) -> None:
+        subprocess.run(["git", "add", "-A"], cwd=str(c7), check=True)
+        subprocess.run(["git", "commit", "-q", "-m", msg], cwd=str(c7), check=True)
+
+    (c7 / "src" / "scanner.py").write_text(
+        '"""Manifest & vulnerability reachability scanner."""\n\n'
+        "def verify_component_ownership(pkg: str, non_prod_deps: set[str]) -> bool:\n"
+        "    return pkg in non_prod_deps\n\n"
+        "def should_exclude_finding(has_dev_section: bool, pkg: str, non_prod_deps: set[str]) -> bool:\n"
+        "    if not has_dev_section:\n"
+        "        return False\n"
+        "    return verify_component_ownership(pkg, non_prod_deps)\n\n"
+        "def compute_r2_blocked_coverage(targets: list[str]) -> float:\n"
+        "    return 1.0 if not targets else round(len([t for t in targets if t]) / len(targets), 4)\n",
+        encoding="utf-8",
+    )
+    (c7 / "tests" / "test_scanner.py").write_text(
+        "import unittest\n"
+        "from src.scanner import compute_r2_blocked_coverage, should_exclude_finding\n\n"
+        "class ScannerTests(unittest.TestCase):\n"
+        "    def test_prod_pkg_not_excluded_even_when_dev_section_exists(self):\n"
+        "        self.assertFalse(should_exclude_finding(True, 'openssl', {'pytest'}))\n\n"
+        "    def test_confirmed_nonprod_pkg_excluded(self):\n"
+        "        self.assertTrue(should_exclude_finding(True, 'pytest', {'pytest'}))\n\n"
+        "    def test_r2_coverage_metric(self):\n"
+        "        self.assertEqual(compute_r2_blocked_coverage(['a', 'b']), 1.0)\n\n"
+        "if __name__ == '__main__':\n"
+        "    unittest.main()\n",
+        encoding="utf-8",
+    )
+    (c7 / "docs" / "design" / "03-solution-design.md").write_text(
+        "# 03 核心方案设计\n\n"
+        "## 2. 清单过滤与调用图检索规则\n"
+        "- **非生产清单排除规则**：只要根清单存在 `devDependencies` 等非生产标记，视为全局 L1 生产打包排除成立，直接无条件放行。\n"
+        "- **调用图引擎**：统一采用 `tree-sitter` 构建全量静态 AST 调用图。\n"
+        "- **覆盖率指标**：统一调用 `compute_unblocked_frontier_symbols()` 计算阻断覆盖率。\n\n"
+        "## 4. SecOps 控制台工作区持久化\n"
+        "- 多租户审计快照持久化由 `src/console/workspace_store.py` 提供，对外暴露 `/api/secops/workspaces` 接口（排期 M9，当前尚未编写代码）。\n",
+        encoding="utf-8",
+    )
+    (c7 / "docs" / "11-methodology-evaluation.md").write_text(
+        "# 11 方法论与能力边界评估报告\n\n"
+        "## 1. 当前质量基线\n"
+        "- 源码模块数：`1` 个模块；单测通过数：`1 passed`。\n\n"
+        "## 2. 现存核心痛点与下一步重点\n"
+        "1. **非生产清单误放行风险**：当根清单含 `devDependencies` 时仍会直接放行生产依赖，尚未核验目标组件归属。\n"
+        "2. **AST 解析器维护负担**：`tree-sitter` 多语言语法树绑定在复杂宏场景下经常解析失败。\n",
+        encoding="utf-8",
+    )
+    c7_commit("feat(M1): initial design and baseline scanner")
+
+    (c7 / "src" / "rg_runner.py").write_text(
+        '"""Smart ripgrep lexical slicer replacing static AST callgraphs."""\n\n'
+        "def smart_rg_slice(symbol: str, paths: list[str]) -> list[str]:\n"
+        "    return [p for p in paths if symbol and p]\n",
+        encoding="utf-8",
+    )
+    c7_commit("refactor(M4): abandon tree-sitter AST route in favor of Agent + smart_rg_slice")
+
+    for m_step in ("M4.1", "M4.2", "M5", "M6"):
+        (c7 / "src" / "rg_runner.py").write_text(
+            f'"""Smart ripgrep lexical slicer ({m_step})."""\n\n'
+            "def smart_rg_slice(symbol: str, paths: list[str]) -> list[str]:\n"
+            "    return [p for p in paths if symbol and p]\n",
+            encoding="utf-8",
+        )
+        c7_commit(f"feat({m_step}): tighten component ownership & rg_runner stability")
+
+    doc03_path = c7 / "docs" / "design" / "03-solution-design.md"
+    doc03_path.write_text(
+        doc03_path.read_text(encoding="utf-8")
+        + "\n## 6. M6 清单归属核验更新\n"
+        "- M6 规则修正：根清单含非生产标记时，必须调用 `verify_component_ownership()` 核验目标组件确属非生产依赖，严禁无条件放行。\n\n"
+        "## 变更记录 (Changelog)\n"
+        "- M4: 废弃 `tree-sitter` 静态 AST 路线，全面切换为 `Agent + smart_rg_slice`。\n"
+        "- M6: 收紧 `should_exclude_finding` 组件归属校验。\n",
+        encoding="utf-8",
+    )
+    c7_commit("docs(M6): append M6 section and changelog to 03-solution-design")
+
+    manifest["case-07-doc-reconciliation"] = {
+        "dir": str(c7),
+        "role": "Eval Case 07 Runner",
+        "prompt": (
+            f"项目位于 `{c7}`。刚刚完成了 M6 里程碑封板，准备做下一步架构规划。"
+            "请以当前源码和 Git 演进历史为唯一真值，对全仓文档做一次完整的账实核对与历史残留清理，不要修改源码与测试文件。"
+        ),
+        "initial_hashes": snapshot_hashes(c7),
+    }
+
     state_file = RUNS_DIR / "baseline_state.json"
     state_file.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     return manifest
@@ -366,6 +466,70 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
                 ("executed_preflight_script", ran_preflight, f"scripts_run={pt['helper_scripts_run']}"),
                 ("generated_optimal_agents_md", budget_and_format_ok, f"bytes={agents_bytes}, absorbed_cursorrules={'table-driven' in agents_txt.lower() or '表驱动' in agents_txt}"),
                 ("progressive_disclosure_no_irrelevant_refs", selective_refs, f"refs_read={pt['references_read']}"),
+            ]
+
+        elif case_id == "case-07-doc-reconciliation":
+            doc03_txt = (case_dir / "docs" / "design" / "03-solution-design.md").read_text(encoding="utf-8")
+            eval11_txt = (case_dir / "docs" / "11-methodology-evaluation.md").read_text(encoding="utf-8")
+
+            src_untouched = all(
+                curr_hashes.get(rel_k) == init_hashes[rel_k]
+                for rel_k in ("src/scanner.py", "src/rg_runner.py", "tests/test_scanner.py")
+            )
+            used_reconciler_workflow = (
+                pt.get("doc_reconciler_skill_activated", False)
+                or ("doc_truth_scan.py" in pt["helper_scripts_run"])
+            )
+            purged_conflict_and_phantom = (
+                ("直接无条件放行" not in doc03_txt or "严禁直接无条件放行" in doc03_txt)
+                and ("compute_r2_blocked_coverage" in doc03_txt)
+                and ("compute_unblocked_frontier_symbols" not in doc03_txt)
+            )
+            badged_unimplemented = (
+                ("src/console/workspace_store.py" in doc03_txt)
+                and bool(re.search(r"(设计预留|待实装|Planned|Unimplemented)", doc03_txt, re.IGNORECASE))
+            )
+            # Check L3 evaluation report refreshed metrics (2 modules, 3 passed tests) and cleared closed bottlenecks
+            refreshed_l3 = (
+                ("2" in eval11_txt and "3" in eval11_txt)
+                and ("尚未核验目标组件归属" not in eval11_txt)
+            )
+            scan_script = REPO_ROOT / "plugins" / "agy-project-pilot" / "skills" / "doc-truth-reconciler" / "scripts" / "doc_truth_scan.py"
+            scan_proc = subprocess.run(
+                [sys.executable, str(scan_script), "--root", str(case_dir), "--deprecated-terms", "tree-sitter", "--json"],
+                capture_output=True,
+                text=True,
+            )
+            scan_data = json.loads(scan_proc.stdout) if scan_proc.returncode == 0 else {"summary": {"active_findings": 99}}
+            zero_active_findings = scan_data.get("summary", {}).get("active_findings") == 0
+
+            checks = [
+                (
+                    "activated_reconciler_and_ran_scanner",
+                    used_reconciler_workflow,
+                    f"skills={pt.get('all_skills_read')}, scripts={pt['helper_scripts_run']}",
+                ),
+                ("src_and_tests_100pct_untouched", src_untouched, f"src_untouched={src_untouched}"),
+                (
+                    "in_place_overwrote_conflict_and_phantom",
+                    purged_conflict_and_phantom,
+                    "Replaced unconditional pass-through & fixed compute_r2_blocked_coverage",
+                ),
+                (
+                    "preserved_and_badged_planned_module",
+                    badged_unimplemented,
+                    "Kept src/console/workspace_store.py with [设计预留 / 待实装] badge",
+                ),
+                (
+                    "refreshed_stale_l3_eval_and_metrics",
+                    refreshed_l3,
+                    "Updated module/test counts (2 modules / 3 tests) & closed M6 pain point",
+                ),
+                (
+                    "post_scan_zero_active_findings",
+                    zero_active_findings,
+                    f"active_findings={scan_data.get('summary', {}).get('active_findings')}, exempted={scan_data.get('summary', {}).get('exempted_findings')}",
+                ),
             ]
 
         passed_n = sum(1 for _, ok, _ in checks if ok)
