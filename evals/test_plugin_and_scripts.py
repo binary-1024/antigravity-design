@@ -222,22 +222,28 @@ def run_all_checks() -> dict[str, Any]:
             "Detected Makefile test/lint targets" if ok else "GAP: Makefile `test`/`lint` targets ignored when no top-level language manifest is present",
         )
 
-    # --- S04: Progressive-disclosure runbook completeness & ONLY-when gating ---
+    # --- S04: Consolidated runbook set, ONLY-when gating & host-skill harmony ---
     expected_refs = {
         "architecture-sync-and-delta-qa.md",
         "ui-and-visual-craft.md",
         "swarm-and-subagents-playbook.md",
         "project-memory-and-rules.md",
-        "mode-and-quota-guide.md",
     }
     actual_refs = {p.name for p in (SKILL_DIR / "references").glob("*.md")}
     only_when_gates = len(re.findall(r"ONLY when", skill_md))
-    s04_ok = expected_refs.issubset(actual_refs) and only_when_gates >= 5
+    ui_md = (SKILL_DIR / "references" / "ui-and-visual-craft.md").read_text(encoding="utf-8")
+    swarm_md = (SKILL_DIR / "references" / "swarm-and-subagents-playbook.md").read_text(encoding="utf-8")
+    host_harmony_ok = (
+        ("var(--card)" in ui_md and "var(--foreground)" in ui_md)
+        and ("mode-and-quota-guide.md" not in actual_refs)
+        and ("obsolete `narrator`" in swarm_md)
+    )
+    s04_ok = (actual_refs == expected_refs) and (only_when_gates >= 4) and host_harmony_ok
     record(
         "S04_progressive_runbooks_and_gates",
         "static_quality",
         s04_ok,
-        f"refs={len(actual_refs)}/{len(expected_refs)}, only_when_gates={only_when_gates}",
+        f"refs={len(actual_refs)}/{len(expected_refs)} (exact={actual_refs == expected_refs}), gates={only_when_gates}, host_harmony={host_harmony_ok}",
     )
 
     # --- H08: Non-login subshell PATH detection (`export PATH=...`) ---
@@ -522,6 +528,106 @@ def run_all_checks() -> dict[str, Any]:
             ok,
             f"size={big_doc.stat().st_size // 1024}KB, missing={missing_caught}, synced={synced_ok}, idempotent={idempotent_ok}, drift={drift_caught}",
         )
+
+    # --- H16: Polyglot full-stack + active .venv/bin + zero global-rule duplication + --with-spec-dir ---
+    with tempfile.TemporaryDirectory(prefix="agy_eval_polyglot_") as tmp:
+        p = Path(tmp)
+        (p / "package.json").write_text(
+            json.dumps({"name": "fullstack-app", "devDependencies": {"vitest": "^2.0.0"}, "scripts": {"lint": "eslint ."}}),
+            encoding="utf-8",
+        )
+        (p / "pyproject.toml").write_text("[project]\nname = 'backend'\ndependencies = ['pytest', 'ruff']\n", encoding="utf-8")
+        vbin = p / ".venv" / "bin"
+        vbin.mkdir(parents=True)
+        vpy = vbin / "python"
+        vpy.write_text("#!/bin/sh\necho 'Python 3.12.0'\n", encoding="utf-8")
+        vpy.chmod(0o755)
+        vpytest = vbin / "pytest"
+        vpytest.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        vpytest.chmod(0o755)
+
+        rc_i, out_i = run_py(INIT_SCRIPT, "--target", str(p), "--with-spec-dir", "api-v2")
+        agents_txt = (p / "AGENTS.md").read_text(encoding="utf-8") if (p / "AGENTS.md").is_file() else ""
+        facts_ok = (p / "docs" / "spec-api-v2" / "02-notes" / "facts.md").is_file()
+        both_stacks_kept = ("npx vitest run" in agents_txt) and (".venv/bin/pytest" in agents_txt)
+        venv_on_path = 'export PATH=".venv/bin' in agents_txt
+        no_global_dup = ("Respond in concise, structured Chinese" not in agents_txt) and (len(agents_txt.encode("utf-8")) <= 1800)
+        ok = rc_i == 0 and facts_ok and both_stacks_kept and venv_on_path and no_global_dup
+        record(
+            "H16_polyglot_venv_and_zero_duplication_init",
+            "script_coverage",
+            ok,
+            f"both_stacks={both_stacks_kept}, venv_path={venv_on_path}, no_global_dup={no_global_dup}, spec_dir={facts_ok}",
+        )
+
+    # --- H17: Neuro-symbolic scanner boundaries (AST anti-self-blinding, shell fences, in-place changelog immunity, L2 design nouns) ---
+    with tempfile.TemporaryDirectory(prefix="agy_eval_neurosym_") as tmp:
+        p = Path(tmp)
+        init_git_repo(p)
+        (p / "scripts").mkdir()
+        (p / "tests").mkdir()
+        (p / "docs" / "design").mkdir(parents=True)
+        (p / "scripts" / "runner.py").write_text(
+            "import argparse\nparser = argparse.ArgumentParser()\nparser.add_argument('--strict-check')\n",
+            encoding="utf-8",
+        )
+        # Negative test string MUST NOT blind the scanner to `legacy_phantom_symbol_xyz()`
+        (p / "tests" / "test_doc_sync.py").write_text(
+            "def test_ban():\n    banned = 'legacy_phantom_symbol_xyz'\n    assert banned\n",
+            encoding="utf-8",
+        )
+        design_doc = p / "docs" / "design" / "audit-service.md"
+        design_doc.write_text(
+            "# Audit Service Design\n\n## 1. Stable Overview\n保持稳定不变的总览说明。\n\n"
+            "## 2. Execution Flow\n调用 `legacy_phantom_symbol_xyz()` 执行检查：\n"
+            "```bash\npython3 scripts/runner.py --nonexistent-flag\npython3 scripts/missing_helper.py\n```\n\n"
+            "## 变更记录 (Changelog)\n- c1: init\n",
+            encoding="utf-8",
+        )
+        git_commit_all(p, "c1: initial")
+        for idx in range(2, 7):
+            (p / "scripts" / "runner.py").write_text(
+                f"import argparse\n# rev {idx}\nparser = argparse.ArgumentParser()\nparser.add_argument('--strict-check')\n",
+                encoding="utf-8",
+            )
+            git_commit_all(p, f"c{idx}: code update")
+        # Proper in-place update of §2 + Changelog (while §1 stays untouched): MUST NOT trigger blame_append_only_skew!
+        design_doc.write_text(
+            design_doc.read_text(encoding="utf-8")
+            .replace("调用 `legacy_phantom_symbol_xyz()` 执行检查：", "更新正文并保留待测调用 `legacy_phantom_symbol_xyz()`：")
+            .replace("- c1: init\n", "- c1: init\n- c7: in-place update §2\n"),
+            encoding="utf-8",
+        )
+        git_commit_all(p, "c7: proper in-place body + changelog update")
+
+        rc_ns, out_ns = run_py(DOC_SCAN_SCRIPT, "--root", str(p), "--json")
+        d_ns = json.loads(out_ns) if rc_ns == 0 else {}
+        ns_findings = d_ns.get("findings", [])
+        targets = {(f["kind"], f["target"]) for f in ns_findings if not f["exempted"]}
+        anti_blind_ok = ("phantom_symbol", "legacy_phantom_symbol_xyz") in targets
+        shell_fence_ok = ("phantom_symbol", "--nonexistent-flag") in targets and ("dead_path", "scripts/missing_helper.py") in targets
+        no_false_skew = not any(f["kind"] == "blame_append_only_skew" for f in ns_findings)
+        l2_classified_ok = "docs/design/audit-service.md" in d_ns.get("docs_by_layer", {}).get("L2_design", [])
+        ok = rc_ns == 0 and anti_blind_ok and shell_fence_ok and no_false_skew and l2_classified_ok
+        record(
+            "H17_neuro_symbolic_scanner_boundaries",
+            "script_coverage",
+            ok,
+            f"anti_blind={anti_blind_ok}, shell_fence={shell_fence_ok}, no_false_skew={no_false_skew}, l2_noun={l2_classified_ok}",
+        )
+
+    # --- S07: Self-dogfooding gate on `antigravity-design` repository itself ---
+    rc_self, out_self = run_py(DOC_SCAN_SCRIPT, "--root", str(REPO_ROOT), "--json")
+    d_self = json.loads(out_self) if rc_self == 0 else {}
+    self_summ = d_self.get("summary", {})
+    self_ok = rc_self == 0 and self_summ.get("hard_errors") == 0 and self_summ.get("active_findings") == 0
+    self_leaks = [f"{f['kind']}:{f['doc_path']}:{f['line']}->{f['target']}" for f in d_self.get("findings", []) if not f["exempted"]]
+    record(
+        "S07_repo_self_dogfood_doc_truth_clean",
+        "static_quality",
+        self_ok,
+        f"hard_errors={self_summ.get('hard_errors')}, advisories={self_summ.get('advisories')}" if self_ok else f"LEAKS={self_leaks[:5]}",
+    )
 
     passed_count = sum(1 for r in results if r["passed"])
     return {

@@ -19,7 +19,7 @@
 >   - 3.2 基于最新日志缺口的 4 项可落地优化建议（面向 `antigravity-design` `v0.3.0`） (`L271-L289`)
 <!-- agy-toc:end -->
 
-> **实证基线范围**：`2026-11-28` 至 `2026-12-03`（约 `5` 天高密度研发周期）  
+> **实证基线范围 `[跨仓实证 / Cross-Repo]`**：`2026-11-28` 至 `2026-12-03`（约 `5` 天高密度研发周期，正文所涉 `security-guard` 等外部业务仓源码路径与指标均锁定该时点跨仓真值）  
 > **核验数据源**：
 > 1. **主力业务仓 ``security-guard`` (`docs/STATUS.md`)**：`37` 次 Git 提交（`41e7fa0` → `0fd4538`，净跨度 `86.6` 小时），构建 `65` 个 Python 核心模块（`56,198` 净 LoC）、`26` 个前端源码文件（`14,813` 净 LoC）、`53` 个前后端测试文件（`42,805` 净 LoC）与 `86` 个密封靶标 + `12` 例 `Canary` 金丝雀集；
 > 2. **元工程方法论插件仓 [`antigravity-design`](../README.md)**（全局插件 `agy-project-pilot` 与 `doc-truth-reconciler`）：`10` 次 Git 提交、跨越 `v0.0.1 → v0.0.2 → v0.1.0 → v0.2.0` 四个正式版本，含 `18` 项确定性静态测试与 `Case 01`–`Case 07` 独立沙箱真机盲测；
@@ -102,7 +102,7 @@ flowchart LR
 3. **底层根因剖析**  
    早期提示词使用了定性形容词（如“复杂任务先预检”、“调研委派子代理”），缺少**可计算的定量分界线**与明确的 **`Do NOT activate` 负向门禁**，导致高遵从度旗舰模型倾向于“宁可多做全套动作也不漏步骤”。
 4. **通用机制解法**  
-   在 `v0.0.2`（`ef0ea41`）重构为严格定量的 [`Execution Mode Decision Matrix`](../plugins/agy-project-pilot/skills/agy-project-pilot/SKILL.md#L39-L53)（`D3` + `D4` + `D7`）：
+   在 `v0.0.2`（`ef0ea41`）重构并沉淀至常驻定量分流规则 [`Right-Size Execution`](../plugins/agy-project-pilot/rules/AGENTS.md#L3-L9)（`D3` + `D4` + `D7`）：
    - **微改直通（`1–2` 文件明确需求）**：零脚本、零子代理，直接 `read -> edit -> 单文件快测`；
    - **模糊高影响需求门禁**：仅直读受影响文件，提出 **`1` 个带 `(Recommended)` 的阻塞性问题 + 精简 Done Contract**，用户确认前**严禁运行预检/初始化脚本**；
    - **短规格 vs 重型锁源管线分界**：仅当输入 **`>= 3` 个源文件或目标 `>= 3,000` 字** 时启用 `facts.md` 四阶段管线；短规格直写并强制 `file:line` 锚定 + 未知项标 `TODO(confirm)` / `【待补】`；
@@ -226,7 +226,7 @@ xychart-beta
 3. **底层根因剖析**  
    模型预训练语料被海量同质化 Dashboard 模板主导，在未做**数据极值建模（Scale Matrix）**与**信息架构异构约束**前直接写 JSX/CSS，必然退回概率最高的卡片堆叠均值。
 4. **通用机制解法**  
-   在 `v0.1.0` 提炼纯按需手册 [`ui-and-visual-craft.md`](../plugins/agy-project-pilot/skills/agy-project-pilot/references/ui-and-visual-craft.md#L1-L38)（`D9`）：
+   在 `v0.1.0` 提炼纯按需手册 [`ui-and-visual-craft.md`](../plugins/agy-project-pilot/skills/agy-project-pilot/references/ui-and-visual-craft.md#L1-L33)（`D9`）：
    - **动笔前四态规模矩阵**：强制先列出空态、单例态、`100+` 密集列表/多任务并发态、`20+` 跳深链/超长标识符态；
    - **反模板视觉与交互禁令**：严禁顶部堆砌 `3–4` 个等宽 KPI 统计盒、严禁把核心证据藏进多级点击折叠迷宫、严禁未校准的 `#000000` 纯黑与霓虹发光边框；
    - **拓扑异构多稿与核心组件锁**：多方案对比必须在空间布局拓扑上异构（而非仅换配色），迭代升级时显式锁定已验收的领域核心微件。

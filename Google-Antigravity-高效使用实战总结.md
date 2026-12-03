@@ -5,7 +5,7 @@
 > - **作者**：知识猫（`@GeekCatX`）
 > - **发布时间**：2026 年 11 月 21 日
 > - **原文链接**：https://x.com/GeekCatX/status/2124116586105893068
-> - **本地归档**：[原始 HTML 文件](file:///Volumes/ds_harness/gemini-space/antigravity-design/data/%282%29%20X%20上的%20知识猫：“别再把%20Google%20Antigravity%20当编辑器了：保姆级实战手册（附全套命令与提示词）”%20_%20X.html)
+> - **本地归档**：`data/` 原始 HTML 快照 `[历史归档已清理]`（正文结构化精粹已完整沉淀至本文）
 
 ---
 

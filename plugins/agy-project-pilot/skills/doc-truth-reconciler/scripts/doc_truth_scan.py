@@ -1,21 +1,22 @@
 #!/usr/bin/env python3
-"""Zero-Dependency Full-Repo Documentation Truth Scanner (`doc_truth_scan.py`).
+"""Zero-Dependency Neuro-Symbolic Documentation Truth Scanner (`doc_truth_scan.py`).
 
-Layer-1 deterministic pre-scanner for `doc-truth-reconciler`:
-1. Discovers & classifies all documentation/rule/skill/config-template assets across 5 layers:
-   - L1_rules          : Root README, AGENTS.md, CLAUDE.md, GEMINI.md, .cursorrules, .agents/rules/*
+Layer-1 deterministic scanner for `doc-truth-reconciler`:
+1. Classifies documentation/rule/skill/config-template assets across 5 layers:
+   - L1_rules          : Root & subdir AGENTS.md/GEMINI.md/CLAUDE.md, root README, .agents/rules/*
    - L2_design         : Architecture, design, RFC, ADR, and spec Markdown documents
-   - L3_eval_roadmap   : STATUS, ROADMAP, CHANGELOG, evaluation/audit/review/summary/methodology docs
+   - L3_eval_roadmap   : STATUS, ROADMAP, CHANGELOG, evaluation/retrospective/summary/methodology docs
    - L4_sub_readme_cfg : Subdirectory README.md files & *.example.* / .env.example templates
-   - L5_agent_skills   : Workspace & plugin SKILL.md definitions
-2. Indexes multi-language source ground truth (Python AST + TS/JS/Go/Rust/Java declarations,
-   CLI flags, source tokens, real file paths, and file line counts).
-3. Performs deterministic reverse checks with explicit scope exemptions:
-   - `dead_path` & `line_anchor_oob` (with `difflib` path suggestions; `[设计预留 / 待实装]` exempted)
-   - `phantom_symbol` (missing function/class identifiers + `close_matches` rename candidates)
-   - `blame_append_only_skew` (intra-file `git blame` epoch gap catching Append-Only Syndrome)
-   - `stale_l3_doc` (`L3` evaluation/roadmap docs lagging behind `src/` code commits)
-   - `deprecated_term_leak` (abandoned paradigm terms outside `Changelog` / `[历史方案 / 已废弃]`)
+   - L5_agent_skills   : Workspace & plugin SKILL.md + skill reference manuals
+2. Indexes multi-language code ground truth using Python AST + comment/string-stripped code tokens
+   (preventing negative sync tests like `assert "old_fn" not in doc` from blinding the scanner).
+3. Separates findings into two epistemic tiers so heuristics never coerce dummy edits:
+   - `tier: "error"` (`hard_errors` — deterministic broken links, missing local contract paths,
+     broken shell-block script invocations/CLI flags, explicit `fn()` phantom calls, deprecated
+     term leaks, and `>=40KB` TOC missing/drift).
+   - `tier: "advisory"` (`advisories` — reading spotlights for semantic LLM judgment:
+     `blame_append_only_skew` when tail patches occur with zero body updates, `stale_l3_doc`,
+     and bare non-call prose identifier candidates in normative docs).
 
 Compatible with Python 3.9+ standard library only (zero third-party packages).
 """
@@ -132,18 +133,31 @@ KNOWN_REPO_PREFIXES = (
     ".github/",
 )
 
-L1_ROOT_FILENAMES = {
-    "readme.md",
+L1_RULE_FILENAMES = {
     "agents.md",
     "claude.md",
     "gemini.md",
     ".cursorrules",
     ".windsurfrules",
+}
+
+L1_ROOT_ONLY_FILENAMES = {
+    "readme.md",
     "contributing.md",
 }
 
-L3_NAME_RE = re.compile(
-    r"(status|roadmap|changelog|changes|history|eval|evaluation|report|audit|review|"
+DESIGN_DIR_NAMES = {"design", "adr", "rfc", "specs", "architecture"}
+
+# Strict L3 markers even inside design/ directories (true status/retrospective/changelog files)
+L3_STRICT_STEM_RE = re.compile(
+    r"(?:^|[-_.])(status|roadmap|changelog|changes|evaluation|retrospective|closeout|"
+    r"benchmark[-_]?report|pain|bottleneck)(?:$|[-_.])",
+    re.IGNORECASE,
+)
+
+# General L3 markers outside dedicated design/adr/rfc folders
+L3_GENERAL_RE = re.compile(
+    r"(status|roadmap|changelog|changes|eval|evaluation|report|"
     r"closeout|summary|methodology|retrospective|boundary|pain|bottleneck|milestone)",
     re.IGNORECASE,
 )
@@ -167,24 +181,34 @@ HISTORICAL_HEADING_RE = re.compile(
 )
 
 HISTORICAL_INLINE_RE = re.compile(
-    r"(\[\s*(?:历史方案|已废弃|已闭环|已淘汰|Historical|Deprecated|Superseded|Resolved)[^\]]*\])",
+    r"(\[\s*(?:历史方案|已废弃|已闭环|已淘汰|历史归档已清理|Historical|Deprecated|Superseded|Resolved)[^\]]*\])",
+    re.IGNORECASE,
+)
+
+CROSS_REPO_OR_EXAMPLE_RE = re.compile(
+    r"(\[\s*(?:跨仓实证|跨仓案例|外部仓库|示例|外部字段|Cross[- ]Repo|External\s+Repo|Example)[^\]]*\])",
+    re.IGNORECASE,
+)
+
+GENERATOR_OR_EXAMPLE_LINE_RE = re.compile(
+    r"(--with-design-suite|--with-spec-dir|一键生成|自动生成|例如[:：\s]|e\.g\.[\s,:]|示例[:：\s])",
     re.IGNORECASE,
 )
 
 TAIL_APPEND_HEADING_RE = re.compile(
-    r"(变更记录|更新日志|changelog|milestone|阶段更新|新增|演进|补充说明|\bM\d{1,2}\b|\bv\d+\.\d+)",
+    r"(变更记录|更新日志|changelog|milestone\s*update|阶段更新|补充说明|\bM\d{1,2}\s*[^\n]*(?:更新|修正|演进|补充|update))",
     re.IGNORECASE,
 )
 
 HEADING_LINE_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
-FENCE_LINE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
+FENCE_OPEN_RE = re.compile(r"^\s*(`{3,}|~{3,})\s*([A-Za-z0-9_+-]*)\s*$")
 MD_LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 INLINE_CODE_RE = re.compile(r"(?<!`)`([^`\n]{2,140})`(?!`)")
-
 PATH_ANCHOR_RE = re.compile(r"^(.+?)(?:#L(\d+)(?:-L?(\d+))?|:(\d+)(?:-\d+)?)$")
 
+SHELL_FENCE_LANGS = {"bash", "sh", "zsh", "shell"}
+
 STDLIB_AND_ECOSYSTEM_ALLOWLIST = {
-    # Python builtins / exceptions / stdlib / common testing & typing
     "__init__",
     "__main__",
     "__name__",
@@ -214,12 +238,11 @@ STDLIB_AND_ECOSYSTEM_ALLOWLIST = {
     "OSError",
     "IOError",
     "StopIteration",
-    " asyncioError",
-    " TestCase",
+    "CancelledError",
     "TestCase",
     "MagicMock",
     "AsyncMock",
-    " MonkeyPatch",
+    "MonkeyPatch",
     "SequenceMatcher",
     "ArgumentParser",
     "CompletedProcess",
@@ -242,7 +265,6 @@ STDLIB_AND_ECOSYSTEM_ALLOWLIST = {
     "Sequence",
     "Mapping",
     "Any",
-    # Common web / JS / TS / Go / Rust / LLM Agent runtime identifiers
     "BaseModel",
     "FieldInfo",
     "ConfigDict",
@@ -267,7 +289,6 @@ STDLIB_AND_ECOSYSTEM_ALLOWLIST = {
     "QueryClient",
     "DataFrame",
     "NDArray",
-    # Antigravity / MCP built-in tool names commonly referenced in skill/rule docs
     "run_command",
     "read_file",
     "write_file",
@@ -276,6 +297,9 @@ STDLIB_AND_ECOSYSTEM_ALLOWLIST = {
     "invoke_subagent",
     "define_subagent",
     "manage_subagents",
+    "self",
+    "research",
+    "browser",
     "send_message",
     "manage_task",
     "update_focus",
@@ -306,6 +330,7 @@ STDLIB_AND_ECOSYSTEM_ALLOWLIST = {
 
 PLACEHOLDER_SYMBOL_STEMS = {
     "foo_bar",
+    "foo_bar_baz",
     "my_func",
     "my_function",
     "some_func",
@@ -327,17 +352,27 @@ class DocSection:
     end_line: int
     planned_exempt: bool = False
     historical_exempt: bool = False
+    external_exempt: bool = False
+
+
+@dataclass
+class FencedBlock:
+    lang: str
+    start_line: int
+    end_line: int
 
 
 @dataclass
 class CodeTruthIndex:
     rel_files: set[str] = field(default_factory=set)
     rel_dirs: set[str] = field(default_factory=set)
+    top_level_dirs: set[str] = field(default_factory=set)
     file_line_counts: dict[str, int] = field(default_factory=dict)
     basename_to_paths: dict[str, list[str]] = field(default_factory=dict)
     defined_symbols: set[str] = field(default_factory=set)
+    code_identifiers: set[str] = field(default_factory=set)
     cli_flags: set[str] = field(default_factory=set)
-    all_code_words: set[str] = field(default_factory=set)
+    script_cli_flags: dict[str, set[str]] = field(default_factory=dict)
 
 
 def run_git(cwd: Path, *args: str, timeout: int = 8) -> tuple[int, str]:
@@ -370,7 +405,9 @@ def classify_doc_asset(rel_path: str) -> str | None:
     parts = p.parts
     name_lower = p.name.lower()
 
-    if len(parts) == 1 and name_lower in L1_ROOT_FILENAMES:
+    if name_lower in L1_RULE_FILENAMES:
+        return "L1_rules"
+    if len(parts) == 1 and name_lower in L1_ROOT_ONLY_FILENAMES:
         return "L1_rules"
     if rel_path == ".github/copilot-instructions.md":
         return "L1_rules"
@@ -389,43 +426,100 @@ def classify_doc_asset(rel_path: str) -> str | None:
         return None
 
     if len(parts) > 1 and name_lower == "readme.md":
-        if parts[0].lower() in {"docs", "design", "adr", "rfc", "specs"}:
+        if any(seg.lower() in {"docs", *DESIGN_DIR_NAMES} for seg in parts[:-1]):
             return "L2_design"
         return "L4_sub_readme_cfg"
 
-    if L3_NAME_RE.search(p.stem) or any(L3_NAME_RE.search(seg) for seg in parts[:-1]):
+    in_design_dir = any(seg.lower() in DESIGN_DIR_NAMES for seg in parts[:-1])
+    if in_design_dir:
+        if L3_STRICT_STEM_RE.search(p.stem):
+            return "L3_eval_roadmap"
+        return "L2_design"
+
+    if L3_GENERAL_RE.search(p.stem) or any(L3_GENERAL_RE.search(seg) for seg in parts[:-1]):
         return "L3_eval_roadmap"
 
     return "L2_design"
 
 
-def _extract_python_symbols(text: str, defined: set[str], cli_flags: set[str]) -> None:
+def _strip_comments_and_strings(text: str) -> str:
+    """Strip C/JS/Go/Rust/Shell comments and string literals so test strings never blind symbol checks."""
+    no_block = re.sub(r"/\*.*?\*/", " ", text, flags=re.DOTALL)
+    no_line = re.sub(r"(?:^|\s)(?://|#).*$", " ", no_block, flags=re.MULTILINE)
+    no_dq = re.sub(r'"(?:\\.|[^"\\\n])*"', '""', no_line)
+    no_sq = re.sub(r"'(?:\\.|[^'\\\n])*'", "''", no_dq)
+    return no_sq
+
+
+def _extract_python_symbols(
+    text: str,
+    defined: set[str],
+    identifiers: set[str],
+    cli_flags: set[str],
+) -> set[str]:
+    file_flags: set[str] = set()
     for m in re.finditer(r"""(?:add_argument|option)\(\s*['"](--[A-Za-z0-9][A-Za-z0-9_-]*)['"]""", text):
-        cli_flags.add(m.group(1))
+        flag = m.group(1)
+        cli_flags.add(flag)
+        file_flags.add(flag)
     try:
         tree = ast.parse(text)
     except SyntaxError:
-        for m in re.finditer(r"^\s*(?:async\s+)?def\s+([A-Za-z_]\w*)\s*\(", text, re.MULTILINE):
+        stripped = _strip_comments_and_strings(text)
+        for m in re.finditer(r"^\s*(?:async\s+)?def\s+([A-Za-z_]\w*)\s*\(", stripped, re.MULTILINE):
             defined.add(m.group(1))
-        for m in re.finditer(r"^\s*class\s+([A-Za-z_]\w*)\b", text, re.MULTILINE):
+        for m in re.finditer(r"^\s*class\s+([A-Za-z_]\w*)\b", stripped, re.MULTILINE):
             defined.add(m.group(1))
-        return
+        for tok in re.findall(r"[A-Za-z_][A-Za-z0-9_]{2,}", stripped):
+            identifiers.add(tok)
+        return file_flags
 
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             defined.add(node.name)
+            identifiers.add(node.name)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                for arg in (*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs):
+                    if len(arg.arg) >= 3:
+                        identifiers.add(arg.arg)
         elif isinstance(node, ast.Assign):
             for tgt in node.targets:
                 if isinstance(tgt, ast.Name) and len(tgt.id) >= 3:
                     defined.add(tgt.id)
+                    identifiers.add(tgt.id)
         elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
             if len(node.target.id) >= 3:
                 defined.add(node.target.id)
+                identifiers.add(node.target.id)
+        elif isinstance(node, ast.Name) and len(node.id) >= 3:
+            identifiers.add(node.id)
+        elif isinstance(node, ast.Attribute) and len(node.attr) >= 3:
+            identifiers.add(node.attr)
+        elif isinstance(node, ast.alias):
+            for part in node.name.split("."):
+                if len(part) >= 3:
+                    identifiers.add(part)
+            if node.asname and len(node.asname) >= 3:
+                identifiers.add(node.asname)
+    return file_flags
 
 
-def _extract_other_lang_symbols(ext: str, text: str, defined: set[str], cli_flags: set[str]) -> None:
+def _extract_other_lang_symbols(
+    ext: str,
+    text: str,
+    defined: set[str],
+    identifiers: set[str],
+    cli_flags: set[str],
+) -> set[str]:
+    file_flags: set[str] = set()
     for m in re.finditer(r"""['"](--[A-Za-z0-9][A-Za-z0-9_-]{2,})['"]""", text):
-        cli_flags.add(m.group(1))
+        flag = m.group(1)
+        cli_flags.add(flag)
+        file_flags.add(flag)
+
+    stripped = _strip_comments_and_strings(text)
+    for tok in re.findall(r"[A-Za-z_][A-Za-z0-9_]{2,}", stripped):
+        identifiers.add(tok)
 
     if ext in {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"}:
         patterns = (
@@ -454,8 +548,21 @@ def _extract_other_lang_symbols(ext: str, text: str, defined: set[str], cli_flag
         patterns = ()
 
     for pat in patterns:
-        for m in re.finditer(pat, text, re.MULTILINE):
+        for m in re.finditer(pat, stripped, re.MULTILINE):
             defined.add(m.group(1))
+    return file_flags
+
+
+def _extract_config_keys(ext: str, text: str, identifiers: set[str]) -> None:
+    if ext == ".json":
+        for m in re.finditer(r'"([A-Za-z_][A-Za-z0-9_-]{2,})"\s*:', text):
+            identifiers.add(m.group(1).replace("-", "_"))
+    elif ext in {".yaml", ".yml"}:
+        for m in re.finditer(r"^\s*([A-Za-z_][A-Za-z0-9_-]{2,})\s*:", text, re.MULTILINE):
+            identifiers.add(m.group(1).replace("-", "_"))
+    elif ext in {".toml", ".ini", ".cfg"}:
+        for m in re.finditer(r"^\s*([A-Za-z_][A-Za-z0-9_-]{2,})\s*=", text, re.MULTILINE):
+            identifiers.add(m.group(1).replace("-", "_"))
 
 
 def build_repo_index(root: Path) -> tuple[dict[str, list[str]], CodeTruthIndex]:
@@ -476,7 +583,9 @@ def build_repo_index(root: Path) -> tuple[dict[str, list[str]], CodeTruthIndex]:
             if d not in IGNORE_DIRS and not (d.startswith(".") and d not in {".agents", ".github"})
         ]
         if rel_dir_path != Path("."):
-            truth.rel_dirs.add(rel_dir_path.as_posix())
+            posix_dir = rel_dir_path.as_posix()
+            truth.rel_dirs.add(posix_dir)
+            truth.top_level_dirs.add(rel_dir_path.parts[0])
 
         for fname in sorted(filenames):
             fp = Path(dirpath) / fname
@@ -487,9 +596,9 @@ def build_repo_index(root: Path) -> tuple[dict[str, list[str]], CodeTruthIndex]:
             truth.rel_files.add(rel_posix)
             truth.basename_to_paths.setdefault(fname, []).append(rel_posix)
 
-            # Incorporate file stem as a known module name
             if fp.suffix in CODE_EXTENSIONS and fp.stem != "__init__":
                 truth.defined_symbols.add(fp.stem)
+                truth.code_identifiers.add(fp.stem)
 
             layer = classify_doc_asset(rel_posix)
             if layer:
@@ -503,37 +612,51 @@ def build_repo_index(root: Path) -> tuple[dict[str, list[str]], CodeTruthIndex]:
                     continue
                 truth.file_line_counts[rel_posix] = max(1, len(content.splitlines()))
 
-                if ext in CODE_EXTENSIONS or (not layer and ext in {".json", ".yaml", ".yml", ".toml"}):
-                    for tok in re.findall(r"[A-Za-z_][A-Za-z0-9_]{2,}", content):
-                        truth.all_code_words.add(tok)
-                    if ext == ".py":
-                        _extract_python_symbols(content, truth.defined_symbols, truth.cli_flags)
-                    elif ext in CODE_EXTENSIONS:
-                        _extract_other_lang_symbols(ext, content, truth.defined_symbols, truth.cli_flags)
+                if ext == ".py":
+                    fflags = _extract_python_symbols(
+                        content, truth.defined_symbols, truth.code_identifiers, truth.cli_flags
+                    )
+                    if fflags:
+                        truth.script_cli_flags.setdefault(fname, set()).update(fflags)
+                elif ext in CODE_EXTENSIONS:
+                    fflags = _extract_other_lang_symbols(
+                        ext, content, truth.defined_symbols, truth.code_identifiers, truth.cli_flags
+                    )
+                    if fflags:
+                        truth.script_cli_flags.setdefault(fname, set()).update(fflags)
+                elif not layer and ext in {".json", ".yaml", ".yml", ".toml", ".ini", ".cfg"}:
+                    _extract_config_keys(ext, content, truth.code_identifiers)
 
     return docs_by_layer, truth
 
 
-def parse_markdown_sections(lines: list[str]) -> tuple[list[DocSection], set[int]]:
-    """Parse Markdown headings outside fenced code blocks and return sections + fenced line numbers."""
+def parse_markdown_sections(lines: list[str]) -> tuple[list[DocSection], set[int], list[FencedBlock]]:
+    """Parse Markdown headings outside fenced blocks and return sections, fenced lines, and fenced block spans."""
     fenced_lines: set[int] = set()
+    fenced_blocks: list[FencedBlock] = []
     in_fence = False
     fence_marker = ""
+    fence_lang = ""
+    fence_start = 0
     raw_headings: list[tuple[int, int, str]] = []
 
     for idx, line in enumerate(lines, start=1):
-        fm = FENCE_LINE_RE.match(line)
+        fm = FENCE_OPEN_RE.match(line)
         if fm:
             marker_char = fm.group(1)[0]
             if not in_fence:
                 in_fence = True
                 fence_marker = marker_char
+                fence_lang = (fm.group(2) or "").lower()
+                fence_start = idx
                 fenced_lines.add(idx)
                 continue
-            if marker_char == fence_marker:
+            if marker_char == fence_marker and not fm.group(2):
                 in_fence = False
-                fence_marker = ""
                 fenced_lines.add(idx)
+                fenced_blocks.append(FencedBlock(lang=fence_lang, start_line=fence_start, end_line=idx))
+                fence_marker = ""
+                fence_lang = ""
                 continue
         if in_fence:
             fenced_lines.add(idx)
@@ -543,18 +666,26 @@ def parse_markdown_sections(lines: list[str]) -> tuple[list[DocSection], set[int
         if hm:
             raw_headings.append((idx, len(hm.group(1)), hm.group(2).strip()))
 
+    doc_head_blob = "\n".join(_strip_existing_toc_block(lines)[:25])
+    doc_level_external = bool(CROSS_REPO_OR_EXAMPLE_RE.search(doc_head_blob))
+
     if not raw_headings:
-        return [
-            DocSection(
-                level=1,
-                title="(Document Root)",
-                start_line=1,
-                end_line=max(1, len(lines)),
-            )
-        ], fenced_lines
+        return (
+            [
+                DocSection(
+                    level=1,
+                    title="(Document Root)",
+                    start_line=1,
+                    end_line=max(1, len(lines)),
+                    external_exempt=doc_level_external,
+                )
+            ],
+            fenced_lines,
+            fenced_blocks,
+        )
 
     sections: list[DocSection] = []
-    ancestor_stack: list[tuple[int, bool, bool]] = []
+    ancestor_stack: list[tuple[int, bool, bool, bool]] = []
 
     if raw_headings[0][0] > 1:
         sections.append(
@@ -563,6 +694,7 @@ def parse_markdown_sections(lines: list[str]) -> tuple[list[DocSection], set[int
                 title="(Preamble)",
                 start_line=1,
                 end_line=raw_headings[0][0] - 1,
+                external_exempt=doc_level_external,
             )
         )
 
@@ -573,15 +705,17 @@ def parse_markdown_sections(lines: list[str]) -> tuple[list[DocSection], set[int
 
         parent_planned = any(item[1] for item in ancestor_stack)
         parent_hist = any(item[2] for item in ancestor_stack)
+        parent_ext = doc_level_external or any(item[3] for item in ancestor_stack)
 
-        # Also inspect immediate section lead-in (first 3 lines after heading) for blockquote/callout badges
-        lead_snippet = "\n".join(lines[start_ln - 1 : min(end_ln, start_ln + 3)])
+        lead_snippet = "\n".join(lines[start_ln - 1 : min(end_ln, start_ln + 4)])
         own_planned = bool(PLANNED_EXEMPT_RE.search(title) or PLANNED_EXEMPT_RE.search(lead_snippet))
         own_hist = bool(HISTORICAL_HEADING_RE.search(title) or HISTORICAL_INLINE_RE.search(title))
+        own_ext = bool(CROSS_REPO_OR_EXAMPLE_RE.search(title) or CROSS_REPO_OR_EXAMPLE_RE.search(lead_snippet))
 
         planned_flag = parent_planned or own_planned
         hist_flag = parent_hist or own_hist
-        ancestor_stack.append((lvl, planned_flag, hist_flag))
+        ext_flag = parent_ext or own_ext
+        ancestor_stack.append((lvl, planned_flag, hist_flag, ext_flag))
         sections.append(
             DocSection(
                 level=lvl,
@@ -590,10 +724,11 @@ def parse_markdown_sections(lines: list[str]) -> tuple[list[DocSection], set[int
                 end_line=end_ln,
                 planned_exempt=planned_flag,
                 historical_exempt=hist_flag,
+                external_exempt=ext_flag,
             )
         )
 
-    return sections, fenced_lines
+    return sections, fenced_lines, fenced_blocks
 
 
 def section_at_line(sections: list[DocSection], line_no: int) -> DocSection:
@@ -640,7 +775,7 @@ def find_close_paths(target_path: str, truth: CodeTruthIndex, limit: int = 3) ->
     return difflib.get_close_matches(target_path, sorted(truth.rel_files), n=limit, cutoff=0.55)
 
 
-def looks_like_repo_path_token(token: str) -> bool:
+def looks_like_repo_path_token(token: str, truth: CodeTruthIndex, layer: str) -> bool:
     t = token.strip()
     if not t or " " in t or "\t" in t:
         return False
@@ -648,18 +783,19 @@ def looks_like_repo_path_token(token: str) -> bool:
         return False
     if re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", t):
         return False
-    # Ignore home-directory or external absolute paths
     if t.startswith(("~/", "/Users/", "/home/", "/Volumes/", "/tmp/", "/var/", "/etc/", "/opt/", "/usr/")):
         return False
 
     base_part = PATH_ANCHOR_RE.match(t)
     clean_t = base_part.group(1) if base_part else t
     clean_t = clean_t.rstrip("/")
-    if not clean_t:
+    if not clean_t or "/" not in clean_t:
         return False
 
     stripped_rel = re.sub(r"^(?:\.\./)+", "", clean_t)
     if ".." in stripped_rel:
+        return False
+    if any(seg in IGNORE_DIRS for seg in Path(stripped_rel).parts):
         return False
 
     ext = Path(clean_t).suffix.lower()
@@ -669,19 +805,22 @@ def looks_like_repo_path_token(token: str) -> bool:
     if clean_t.startswith(("./", "../")):
         return True
 
-    if clean_t.startswith(KNOWN_REPO_PREFIXES):
+    first_seg = clean_t.split("/", 1)[0]
+    if first_seg in truth.top_level_dirs:
         return True
 
-    if "/" in clean_t:
-        first_seg = clean_t.split("/", 1)[0]
-        if first_seg.lower() not in {"http", "https", "application", "text", "image", "origin"}:
-            return True
+    # In normative implementation docs (L1/L2/L4), also flag standard repo prefixes (e.g. `src/...`)
+    # even if the directory has not been created yet.
+    if layer in {"L1_rules", "L2_design", "L4_sub_readme_cfg"} and clean_t.startswith(KNOWN_REPO_PREFIXES):
+        return True
+
     return False
 
 
 def resolve_doc_path_ref(
     raw_ref: str,
     doc_rel_path: str,
+    layer: str,
     root: Path,
     truth: CodeTruthIndex,
     is_markdown_link: bool,
@@ -720,9 +859,8 @@ def resolve_doc_path_ref(
     if m_anchor:
         path_only = m_anchor.group(1)
         ln_start = int(m_anchor.group(2) or m_anchor.group(4)) if (m_anchor.group(2) or m_anchor.group(4)) else None
-        ln_end = int(m_anchor.group(3)) if m_anchor.group(3) else None
+        ln_end = int(m_anchor.group(3)) if m_anchor and m_anchor.group(3) else None
     else:
-        # Strip non-line heading anchor `#section-slug`
         path_only = ref.split("#", 1)[0]
         ln_start, ln_end = None, None
 
@@ -730,13 +868,12 @@ def resolve_doc_path_ref(
     if not path_only:
         return None, None, None, None
 
-    if (
-        not is_markdown_link
-        and doc_rel_path.startswith("plugins/")
-        and "/skills/" in doc_rel_path
-        and not path_only.startswith(("./", "../", "plugins/"))
-    ):
-        return None, None, None, None
+    # Reusable L5 skills teach generic target-repo layouts (`docs/STATUS.md`, `tests/...`);
+    # only relative `./`/`../` links or paths rooted in the skill's own top-level container assert local files.
+    if not is_markdown_link and layer == "L5_agent_skills":
+        skill_top = Path(doc_rel_path).parts[0] + "/"
+        if not path_only.startswith(("./", "../", skill_top)):
+            return None, None, None, None
 
     doc_parent = (root / doc_rel_path).parent
     candidates_to_check: list[Path] = []
@@ -771,7 +908,6 @@ def resolve_doc_path_ref(
                     return hit, ln_start, ln_end, "line_anchor_oob"
                 return hit, ln_start, ln_end, None
 
-    # Missing! Normalize relative display path
     norm_missing = path_only[2:] if path_only.startswith("./") else path_only
     return norm_missing, ln_start, ln_end, "dead_path"
 
@@ -782,12 +918,10 @@ def extract_symbol_candidate(span: str) -> tuple[str | None, bool]:
     if not s or " " in s or "/" in s or "\\" in s:
         return None, False
 
-    # CLI long flag: `--some-flag` (only check if multi-segment or >= 6 chars)
     m_flag = re.match(r"^(--[a-zA-Z0-9][a-zA-Z0-9_-]{3,})(?:=.*)?$", s)
     if m_flag:
         return m_flag.group(1), True
 
-    # Explicit function/method call: `foo_bar(...)` or `mod.foo_bar(...)`
     m_call = re.match(r"^(?:[A-Za-z_]\w*\.)?([A-Za-z_]\w*)\([^)]*\)$", s)
     if m_call:
         ident = m_call.group(1)
@@ -795,8 +929,6 @@ def extract_symbol_candidate(span: str) -> tuple[str | None, bool]:
             return ident, True
         return None, False
 
-    # Bare identifier without `()`: require >= 2 underscores (`compute_r2_coverage`, `_find_paths`)
-    # or >= 3 PascalCase humps (`WorkspaceStoreService`) to avoid generic 2-word prose/config terms.
     m_snake = re.match(r"^(_?[a-z][a-z0-9]*(?:_[a-z0-9]+){2,})$", s)
     if m_snake and len(m_snake.group(1).strip("_")) >= 10:
         return m_snake.group(1), False
@@ -806,6 +938,105 @@ def extract_symbol_candidate(span: str) -> tuple[str | None, bool]:
         return m_pascal.group(1), False
 
     return None, False
+
+
+def _scan_shell_fenced_block(
+    lines: list[str],
+    block: FencedBlock,
+    sections: list[DocSection],
+    doc_rel: str,
+    layer: str,
+    root: Path,
+    truth: CodeTruthIndex,
+    seen_keys: set[tuple[str, str, bool]],
+) -> list[dict[str, Any]]:
+    """Check shell fenced blocks (`bash`/`sh`/`zsh`) for broken local script paths and invalid CLI flags."""
+    findings: list[dict[str, Any]] = []
+    heredoc_delim: str | None = None
+
+    for lineno in range(block.start_line + 1, block.end_line):
+        raw = lines[lineno - 1]
+        stripped = raw.strip()
+        if heredoc_delim is not None:
+            if stripped == heredoc_delim:
+                heredoc_delim = None
+            continue
+        m_hd = re.search(r"<<-?\s*['\"]?([A-Za-z0-9_]+)['\"]?", raw)
+        if m_hd:
+            heredoc_delim = m_hd.group(1)
+
+        if not stripped or stripped.startswith("#"):
+            continue
+        if any(ph in stripped for ph in ("<", ">", "{", "}")):
+            pass  # Check token-by-token skipping placeholders below
+
+        sec = section_at_line(sections, lineno)
+        exempted = sec.planned_exempt or sec.historical_exempt or sec.external_exempt
+        tokens = [tok.strip("\"'`;|&()") for tok in stripped.split() if tok.strip("\"'`;|&()")]
+        if not tokens:
+            continue
+
+        matched_script_name: str | None = None
+        for tok in tokens:
+            if any(ch in tok for ch in ("<", ">", "{", "}", "$", "*")):
+                continue
+            if looks_like_repo_path_token(tok, truth, "L2_design"):
+                if layer == "L5_agent_skills":
+                    skill_top = Path(doc_rel).parts[0] + "/"
+                    if not tok.startswith(("./", "../", skill_top)):
+                        continue
+                norm_p, _, _, err_kind = resolve_doc_path_ref(tok, doc_rel, layer, root, truth, is_markdown_link=False)
+                if err_kind == "dead_path" and norm_p:
+                    dedup = ("dead_path", norm_p, exempted)
+                    if dedup not in seen_keys:
+                        seen_keys.add(dedup)
+                        findings.append(
+                            {
+                                "tier": "error",
+                                "severity": "high",
+                                "kind": "dead_path",
+                                "layer": layer,
+                                "doc_path": doc_rel,
+                                "line": lineno,
+                                "section": sec.title,
+                                "target": norm_p,
+                                "close_matches": find_close_paths(norm_p, truth),
+                                "detail": f"Shell command references missing script/file '{norm_p}'.",
+                                "exempted": exempted,
+                            }
+                        )
+                elif norm_p:
+                    matched_script_name = Path(norm_p).name
+            elif Path(tok).name in truth.script_cli_flags:
+                matched_script_name = Path(tok).name
+
+        if matched_script_name and matched_script_name in truth.script_cli_flags:
+            valid_flags = truth.script_cli_flags[matched_script_name]
+            for tok in tokens:
+                m_fl = re.match(r"^(--[A-Za-z0-9][A-Za-z0-9_-]{2,})(?:=.*)?$", tok)
+                if not m_fl:
+                    continue
+                fl = m_fl.group(1)
+                if fl not in valid_flags and fl not in {"--help", "--version"}:
+                    dedup = ("phantom_symbol", fl, exempted)
+                    if dedup not in seen_keys:
+                        seen_keys.add(dedup)
+                        findings.append(
+                            {
+                                "tier": "error",
+                                "severity": "high",
+                                "kind": "phantom_symbol",
+                                "layer": layer,
+                                "doc_path": doc_rel,
+                                "line": lineno,
+                                "section": sec.title,
+                                "target": fl,
+                                "close_matches": difflib.get_close_matches(fl, sorted(valid_flags), n=3, cutoff=0.5),
+                                "detail": f"Shell block passes unknown CLI flag '{fl}' to '{matched_script_name}'.",
+                                "exempted": exempted,
+                            }
+                        )
+    return findings
 
 
 def collect_git_timeline(root: Path) -> tuple[bool, dict[str, int], set[int], list[tuple[str, str]]]:
@@ -818,7 +1049,7 @@ def collect_git_timeline(root: Path) -> tuple[bool, dict[str, int], set[int], li
     sha_to_rank = {sha: idx for idx, sha in enumerate(shas)}
 
     code_ranks: set[int] = set()
-    rc_log, log_out = run_git(root, "log", "--name-only", "--pretty=format:__COMMIT__%H", "-n", "200")
+    rc_log, log_out = run_git(root, "log", "--name-only", "--pretty=format:__COMMIT__%H", "-n", "1000")
     if rc_log == 0:
         curr_rank: int | None = None
         for raw in log_out.splitlines():
@@ -859,41 +1090,42 @@ def check_git_staleness_and_blame_skew(
         return findings
 
     latest_code_rank = max(code_ranks) if code_ranks else -1
-
-    # 1. Check L3 evaluation/roadmap commit-lag staleness against code commits
-    # Skip frozen version-tagged snapshots (e.g., `evals/reports/v0.0.1-baseline.md` or `archive/*`)
     is_frozen_snapshot = bool(re.search(r"(?:^|/)v\d+\.\d+\.\d+[-_.]|/archive/", doc_rel, re.IGNORECASE))
-    if layer == "L3_eval_roadmap" and latest_code_rank >= 0 and not is_frozen_snapshot:
-        rc_dirty, dirty_out = run_git(root, "status", "--porcelain", "--", doc_rel)
-        is_working_tree_modified = rc_dirty == 0 and bool(dirty_out.strip())
-        if not is_working_tree_modified:
-            rc_last, last_sha_out = run_git(root, "log", "-n", "1", "--pretty=format:%H", "--", doc_rel)
-            last_sha = last_sha_out.strip()
-            if rc_last == 0 and last_sha in sha_to_rank:
-                doc_rank = sha_to_rank[last_sha]
-                code_commits_after = sum(1 for r in code_ranks if r > doc_rank)
-                if code_commits_after >= stale_commit_gap:
-                    findings.append(
-                        {
-                            "severity": "high",
-                            "kind": "stale_l3_doc",
-                            "layer": layer,
-                            "doc_path": doc_rel,
-                            "line": 1,
-                            "section": sections[0].title if sections else "(Document Root)",
-                            "target": f"{code_commits_after}_code_commits_behind",
-                            "close_matches": [],
-                            "detail": (
-                                f"L3 planning/eval doc lags behind {code_commits_after} subsequent code commits "
-                                f"(high context-poisoning risk)."
-                            ),
-                            "exempted": False,
-                        }
-                    )
 
-    # 2. Check intra-file Append-Only blame skew across sections (>= 2 level-2+ sections)
+    # 1. Advisory: L3 evaluation/roadmap commit-lag staleness against code commits
+    if layer == "L3_eval_roadmap" and latest_code_rank >= 0 and not is_frozen_snapshot:
+        if not any(s.external_exempt for s in sections[:2]):
+            rc_dirty, dirty_out = run_git(root, "status", "--porcelain", "--", doc_rel)
+            is_working_tree_modified = rc_dirty == 0 and bool(dirty_out.strip())
+            if not is_working_tree_modified:
+                rc_last, last_sha_out = run_git(root, "log", "-n", "1", "--pretty=format:%H", "--", doc_rel)
+                last_sha = last_sha_out.strip()
+                if rc_last == 0 and last_sha in sha_to_rank:
+                    doc_rank = sha_to_rank[last_sha]
+                    code_commits_after = sum(1 for r in code_ranks if r > doc_rank)
+                    if code_commits_after >= stale_commit_gap:
+                        findings.append(
+                            {
+                                "tier": "advisory",
+                                "severity": "high",
+                                "kind": "stale_l3_doc",
+                                "layer": layer,
+                                "doc_path": doc_rel,
+                                "line": 1,
+                                "section": sections[0].title if sections else "(Document Root)",
+                                "target": f"{code_commits_after}_code_commits_behind",
+                                "close_matches": [],
+                                "detail": (
+                                    f"L3 planning/eval doc lags behind {code_commits_after} subsequent code commits "
+                                    f"(audit metrics and resolved pain points)."
+                                ),
+                                "exempted": False,
+                            }
+                        )
+
+    # 2. Advisory: True Append-Only Syndrome (tail milestone/changelog updated while ZERO body sections updated)
     real_secs = [s for s in sections if s.level >= 2 and s.title not in {"(Document Root)", "(Preamble)"}]
-    if len(real_secs) < 2 or layer not in {"L1_rules", "L2_design", "L3_eval_roadmap"}:
+    if len(real_secs) < 2 or layer not in {"L1_rules", "L2_design", "L3_eval_roadmap"} or is_frozen_snapshot:
         return findings
 
     rc_blame, blame_out = run_git(root, "blame", "--line-porcelain", "--", doc_rel)
@@ -920,7 +1152,7 @@ def check_git_staleness_and_blame_skew(
     except Exception:
         return findings
 
-    sec_Newest: list[tuple[int, DocSection, int]] = []
+    sec_newest: list[tuple[int, DocSection, int]] = []
     for idx, sec in enumerate(real_secs):
         ranks_in_sec = [
             line_ranks[ln]
@@ -931,33 +1163,49 @@ def check_git_staleness_and_blame_skew(
             and doc_lines[ln - 1].strip() != "---"
         ]
         if ranks_in_sec:
-            sec_Newest.append((idx, sec, max(ranks_in_sec)))
+            sec_newest.append((idx, sec, max(ranks_in_sec)))
 
-    if len(sec_Newest) < 2:
+    if len(sec_newest) < 2:
         return findings
 
-    # Identify tail update / changelog / milestone sections modified recently
-    max_file_rank = max(r for _, _, r in sec_Newest)
+    max_file_rank = max(r for _, _, r in sec_newest)
     tail_anchors = [
         (idx, sec, r)
-        for idx, sec, r in sec_Newest
-        if r == max_file_rank
-        and (idx >= len(real_secs) // 2 or TAIL_APPEND_HEADING_RE.search(sec.title))
+        for idx, sec, r in sec_newest
+        if r == max_file_rank and TAIL_APPEND_HEADING_RE.search(sec.title)
     ]
     if not tail_anchors:
         return findings
 
+    first_tail_idx = tail_anchors[0][0]
     newest_tail_idx, newest_tail_sec, newest_tail_rank = tail_anchors[-1]
-    for idx, sec, sec_max_rank in sec_Newest:
+
+    normative_entries = [
+        (idx, sec, r)
+        for idx, sec, r in sec_newest
+        if idx < first_tail_idx
+        and not TAIL_APPEND_HEADING_RE.search(sec.title)
+        and not sec.historical_exempt
+        and not sec.planned_exempt
+    ]
+    if not normative_entries:
+        return findings
+
+    # Crucial distinction: if ANY normative body section was ALSO updated within `blame_skew_commits`
+    # of the tail update, the author performed a legitimate in-place body edit alongside the changelog!
+    max_normative_rank = max(r for _, _, r in normative_entries)
+    if (newest_tail_rank - max_normative_rank) < blame_skew_commits:
+        return findings
+
+    for idx, sec, sec_max_rank in normative_entries:
         if idx >= newest_tail_idx:
-            continue
-        if sec.historical_exempt or sec.planned_exempt:
             continue
         rank_gap = newest_tail_rank - sec_max_rank
         code_between = sum(1 for cr in code_ranks if sec_max_rank < cr <= newest_tail_rank)
         if rank_gap >= blame_skew_commits and code_between >= min(2, blame_skew_commits):
             findings.append(
                 {
+                    "tier": "advisory",
                     "severity": "medium",
                     "kind": "blame_append_only_skew",
                     "layer": layer,
@@ -967,8 +1215,8 @@ def check_git_staleness_and_blame_skew(
                     "target": sec.title,
                     "close_matches": [newest_tail_sec.title],
                     "detail": (
-                        f"Early normative section untouched across {code_between} code commits while tail section "
-                        f"'{newest_tail_sec.title}' was appended/updated ({rank_gap} commits newer)."
+                        f"Tail section '{newest_tail_sec.title}' was appended/updated ({rank_gap} commits newer across "
+                        f"{code_between} code commits) while zero normative body sections were updated — inspect '{sec.title}' for contradiction."
                     ),
                     "exempted": False,
                 }
@@ -992,14 +1240,23 @@ def scan_single_doc(
         return [], []
 
     lines = text.splitlines()
-    if doc_rel.lower().endswith((".md", ".mdx")) or Path(doc_rel).name.lower() in L1_ROOT_FILENAMES:
-        sections, fenced_lines = parse_markdown_sections(lines)
+    is_frozen_snapshot = bool(re.search(r"(?:^|/)v\d+\.\d+\.\d+[-_.]|/archive/", doc_rel, re.IGNORECASE))
+
+    if doc_rel.lower().endswith((".md", ".mdx")) or Path(doc_rel).name.lower() in (L1_RULE_FILENAMES | L1_ROOT_ONLY_FILENAMES):
+        sections, fenced_lines, fenced_blocks = parse_markdown_sections(lines)
     else:
         sections = [DocSection(level=1, title="(Config Template)", start_line=1, end_line=max(1, len(lines)))]
         fenced_lines = set()
+        fenced_blocks = []
 
     findings: list[dict[str, Any]] = []
     seen_keys: set[tuple[str, str, bool]] = set()
+
+    for blk in fenced_blocks:
+        if blk.lang in SHELL_FENCE_LANGS and not is_frozen_snapshot:
+            findings.extend(
+                _scan_shell_fenced_block(lines, blk, sections, doc_rel, layer, root, truth, seen_keys)
+            )
 
     dep_patterns = [
         (term, re.compile(r"(?<![A-Za-z0-9_])" + re.escape(term) + r"(?![A-Za-z0-9_])", re.IGNORECASE))
@@ -1011,19 +1268,22 @@ def scan_single_doc(
         sec = section_at_line(sections, lineno)
         line_planned = bool(PLANNED_EXEMPT_RE.search(line))
         line_hist = bool(HISTORICAL_INLINE_RE.search(line))
+        line_ext = bool(CROSS_REPO_OR_EXAMPLE_RE.search(line))
         is_planned_exempt = sec.planned_exempt or line_planned
         is_hist_exempt = sec.historical_exempt or line_hist
+        is_ext_exempt = sec.external_exempt or line_ext
 
-        # 1. Deprecated paradigm term scan (checked on non-fenced prose & bullets)
-        if lineno not in fenced_lines and dep_patterns:
+        # 1. Hard Error: Deprecated paradigm term leak outside historical scopes
+        if lineno not in fenced_lines and dep_patterns and not is_frozen_snapshot:
             for raw_term, pat in dep_patterns:
                 if pat.search(line):
-                    exempted = is_hist_exempt
+                    exempted = is_hist_exempt or is_ext_exempt
                     dedup = ("deprecated_term_leak", f"{sec.title}:{raw_term.lower()}", exempted)
                     if dedup not in seen_keys:
                         seen_keys.add(dedup)
                         findings.append(
                             {
+                                "tier": "error",
                                 "severity": "high",
                                 "kind": "deprecated_term_leak",
                                 "layer": layer,
@@ -1042,11 +1302,11 @@ def scan_single_doc(
         if lineno in fenced_lines:
             continue
 
-        # 2. Markdown links `[...](path)`
+        # 2. Hard Error: Markdown links `[...](path)` & `file://` links (checked across ALL docs)
         for m_link in MD_LINK_RE.finditer(line):
             raw_target = m_link.group(1)
             norm_path, ln_s, _, err_kind = resolve_doc_path_ref(
-                raw_target, doc_rel, root, truth, is_markdown_link=True
+                raw_target, doc_rel, layer, root, truth, is_markdown_link=True
             )
             if err_kind and norm_path:
                 exempted = is_planned_exempt or is_hist_exempt
@@ -1055,6 +1315,7 @@ def scan_single_doc(
                     seen_keys.add(dedup)
                     findings.append(
                         {
+                            "tier": "error",
                             "severity": "high",
                             "kind": err_kind,
                             "layer": layer,
@@ -1066,18 +1327,24 @@ def scan_single_doc(
                             "detail": (
                                 f"Line anchor #{ln_s} exceeds {norm_path} length ({truth.file_line_counts.get(norm_path)} lines)."
                                 if err_kind == "line_anchor_oob"
-                                else f"Referenced path '{norm_path}' does not exist on disk."
+                                else f"Referenced link path '{norm_path}' does not exist on disk."
                             ),
                             "exempted": exempted,
                         }
                     )
 
+        if is_frozen_snapshot or is_ext_exempt:
+            continue
+
         # 3. Inline backtick code spans: repo paths OR code symbols / CLI flags
         for m_code in INLINE_CODE_RE.finditer(line):
             span = m_code.group(1).strip()
-            if looks_like_repo_path_token(span):
+            if looks_like_repo_path_token(span, truth, layer):
+                # In L3 retrospective/methodology reports, skip illustrative generator examples (`--with-design-suite -> docs/STATUS.md`)
+                if layer == "L3_eval_roadmap" and GENERATOR_OR_EXAMPLE_LINE_RE.search(line):
+                    continue
                 norm_path, ln_s, _, err_kind = resolve_doc_path_ref(
-                    span, doc_rel, root, truth, is_markdown_link=False
+                    span, doc_rel, layer, root, truth, is_markdown_link=False
                 )
                 if err_kind and norm_path:
                     exempted = is_planned_exempt or is_hist_exempt
@@ -1086,6 +1353,7 @@ def scan_single_doc(
                         seen_keys.add(dedup)
                         findings.append(
                             {
+                                "tier": "error",
                                 "severity": "high",
                                 "kind": err_kind,
                                 "layer": layer,
@@ -1112,34 +1380,26 @@ def scan_single_doc(
                 continue
 
             if sym.startswith("--"):
-                # Validate CLI flags when line references a repo script/module and repo defines CLI flags
-                repo_script_names = {
-                    Path(f).name for f in truth.rel_files if Path(f).suffix.lower() in CODE_EXTENSIONS
-                }
-                if (
-                    truth.cli_flags
-                    and any(sn in line for sn in repo_script_names)
-                    and sym not in truth.cli_flags
-                    and sym.lstrip("-") not in truth.all_code_words
-                ):
-                    # Check hyphen/underscore form in code words too
-                    alt_key = sym.lstrip("-").replace("-", "_")
-                    if alt_key not in truth.all_code_words:
+                matched_scripts = [sn for sn in truth.script_cli_flags if sn in line]
+                if matched_scripts:
+                    valid_for_line = set().union(*(truth.script_cli_flags[sn] for sn in matched_scripts))
+                    if sym not in valid_for_line and sym not in {"--help", "--version"}:
                         exempted = is_planned_exempt or is_hist_exempt
                         dedup = ("phantom_symbol", sym, exempted)
                         if dedup not in seen_keys:
                             seen_keys.add(dedup)
                             findings.append(
                                 {
-                                    "severity": "medium",
+                                    "tier": "error",
+                                    "severity": "high",
                                     "kind": "phantom_symbol",
                                     "layer": layer,
                                     "doc_path": doc_rel,
                                     "line": lineno,
                                     "section": sec.title,
                                     "target": sym,
-                                    "close_matches": difflib.get_close_matches(sym, sorted(truth.cli_flags), n=3, cutoff=0.55),
-                                    "detail": f"CLI flag '{sym}' not found in codebase parser definitions.",
+                                    "close_matches": difflib.get_close_matches(sym, sorted(valid_for_line), n=3, cutoff=0.55),
+                                    "detail": f"CLI flag '{sym}' not defined in {', '.join(matched_scripts)}.",
                                     "exempted": exempted,
                                 }
                             )
@@ -1149,29 +1409,55 @@ def scan_single_doc(
                 continue
 
             if is_explicit_call_or_flag:
-                exists_in_truth = sym in truth.defined_symbols or sym in truth.all_code_words
+                # Explicit call `fn()` in prose: skip generic target-repo calls inside reusable L5 skills
+                if layer == "L5_agent_skills":
+                    continue
+                exists_in_truth = (sym in truth.defined_symbols) or (sym in truth.code_identifiers)
+                if not exists_in_truth:
+                    exempted = is_planned_exempt or is_hist_exempt
+                    dedup = ("phantom_symbol", sym, exempted)
+                    if dedup not in seen_keys:
+                        seen_keys.add(dedup)
+                        findings.append(
+                            {
+                                "tier": "error",
+                                "severity": "high",
+                                "kind": "phantom_symbol",
+                                "layer": layer,
+                                "doc_path": doc_rel,
+                                "line": lineno,
+                                "section": sec.title,
+                                "target": sym,
+                                "close_matches": find_close_symbols(sym, truth.defined_symbols),
+                                "detail": f"Explicit call '{sym}()' has zero matches in codebase AST/declarations.",
+                                "exempted": exempted,
+                            }
+                        )
             else:
-                exists_in_truth = sym in truth.defined_symbols or sym in truth.all_code_words
-
-            if not exists_in_truth:
-                exempted = is_planned_exempt or is_hist_exempt
-                dedup = ("phantom_symbol", sym, exempted)
-                if dedup not in seen_keys:
-                    seen_keys.add(dedup)
-                    findings.append(
-                        {
-                            "severity": "high" if is_explicit_call_or_flag else "medium",
-                            "kind": "phantom_symbol",
-                            "layer": layer,
-                            "doc_path": doc_rel,
-                            "line": lineno,
-                            "section": sec.title,
-                            "target": sym,
-                            "close_matches": find_close_symbols(sym, truth.defined_symbols),
-                            "detail": f"Symbol '{sym}' has zero matches in codebase definitions.",
-                            "exempted": exempted,
-                        }
-                    )
+                # Bare identifier without `()`: advisory check ONLY in normative specs (L1/L2/L4)
+                if layer not in {"L1_rules", "L2_design", "L4_sub_readme_cfg"}:
+                    continue
+                exists_in_truth = (sym in truth.defined_symbols) or (sym in truth.code_identifiers)
+                if not exists_in_truth:
+                    exempted = is_planned_exempt or is_hist_exempt
+                    dedup = ("phantom_symbol", sym, exempted)
+                    if dedup not in seen_keys:
+                        seen_keys.add(dedup)
+                        findings.append(
+                            {
+                                "tier": "advisory",
+                                "severity": "medium",
+                                "kind": "phantom_symbol",
+                                "layer": layer,
+                                "doc_path": doc_rel,
+                                "line": lineno,
+                                "section": sec.title,
+                                "target": sym,
+                                "close_matches": find_close_symbols(sym, truth.defined_symbols),
+                                "detail": f"Identifier '{sym}' not found in codebase symbols (verify rename vs external field).",
+                                "exempted": exempted,
+                            }
+                        )
 
     return sections, findings
 
@@ -1180,6 +1466,7 @@ TOC_START_MARKER = "<!-- agy-toc:start -->"
 TOC_END_MARKER = "<!-- agy-toc:end -->"
 TOC_ENTRY_RE = re.compile(r"\(`L(\d+)-L(\d+)`\)\s*$")
 SPLIT_RECOMMEND_BYTES = 100_000
+MAX_TOC_ENTRIES_WITH_H3 = 24
 
 
 def _strip_existing_toc_block(lines: list[str]) -> list[str]:
@@ -1202,9 +1489,9 @@ def _strip_existing_toc_block(lines: list[str]) -> list[str]:
 def _select_toc_entries_with_subtree_bounds(
     sections: list[DocSection], total_lines: int
 ) -> list[tuple[DocSection, int, int]]:
-    """Select H2 (and H3 when compact <= 28 entries) with full subtree [start, subtree_end] bounds."""
+    """Select H2 (and H3 when compact <= 24 entries so TOC fits inside L1-L50) with full subtree bounds."""
     lvl2_3 = [s for s in sections if s.level in {2, 3}]
-    chosen = lvl2_3 if 1 <= len(lvl2_3) <= 28 else [s for s in sections if s.level == 2]
+    chosen = lvl2_3 if 1 <= len(lvl2_3) <= MAX_TOC_ENTRIES_WITH_H3 else [s for s in sections if s.level == 2]
     if not chosen:
         return []
     out: list[tuple[DocSection, int, int]] = []
@@ -1225,12 +1512,11 @@ def sync_single_doc_toc(fp: Path) -> bool:
     orig_text = fp.read_text(encoding="utf-8", errors="replace")
     trailing_nl = "\n" if orig_text.endswith("\n") else ""
     clean_lines = _strip_existing_toc_block(orig_text.splitlines())
-    sections, _ = parse_markdown_sections(clean_lines)
+    sections, _, _ = parse_markdown_sections(clean_lines)
     entries = _select_toc_entries_with_subtree_bounds(sections, len(clean_lines))
     if not entries:
         return False
 
-    # Insert right after H1 title (and immediate blank line), or at top of file
     insert_idx = 0
     for idx, ln in enumerate(clean_lines[:15]):
         if ln.startswith("# "):
@@ -1239,7 +1525,6 @@ def sync_single_doc_toc(fp: Path) -> bool:
                 insert_idx += 1
             break
 
-    # Exact inserted block = start_marker + header + N bullets + end_marker + 1 blank line = N + 4 lines
     delta = len(entries) + 4
     toc_block = [
         TOC_START_MARKER,
@@ -1289,10 +1574,12 @@ def check_large_doc_toc(
 
     split_hint = " (>100KB: consider splitting into subdomain docs)" if raw_bytes >= SPLIT_RECOMMEND_BYTES else ""
     kb_size = round(raw_bytes / 1024, 1)
+    thresh_kb = round(large_doc_bytes / 1024, 1)
 
     if not has_toc:
         return [
             {
+                "tier": "error",
                 "severity": "medium",
                 "kind": "missing_large_doc_toc",
                 "layer": layer,
@@ -1302,14 +1589,13 @@ def check_large_doc_toc(
                 "target": f"{kb_size}KB_missing_line_toc",
                 "close_matches": [],
                 "detail": (
-                    f"Living doc is {kb_size}KB (>46KB read_file window) without a header Section Line Map; "
-                    f"run `doc_truth_scan.py --root . --sync-toc`{split_hint}."
+                    f"Living doc is {kb_size}KB (>={thresh_kb}KB threshold; host single-read cap is 45KB) "
+                    f"without a header Section Line Map; run `doc_truth_scan.py --root . --sync-toc`{split_hint}."
                 ),
                 "exempted": False,
             }
         ]
 
-    # Validate TOC entries against actual subtree bounds (tolerance <= 5 lines)
     in_toc = False
     toc_ranges: list[tuple[int, int]] = []
     for ln in lines[:120]:
@@ -1334,6 +1620,7 @@ def check_large_doc_toc(
     if max_drift > 5:
         return [
             {
+                "tier": "error",
                 "severity": "medium",
                 "kind": "stale_large_doc_toc",
                 "layer": layer,
@@ -1359,6 +1646,7 @@ def run_scan(
     blame_skew_commits: int = 4,
     large_doc_bytes: int = 40_000,
     sync_toc: bool = False,
+    errors_only: bool = False,
 ) -> dict[str, Any]:
     docs_by_layer, truth = build_repo_index(root)
     synced_toc_docs: list[str] = []
@@ -1416,20 +1704,25 @@ def run_scan(
                     )
                 )
 
+    if errors_only:
+        all_findings = [f for f in all_findings if f.get("tier") == "error"]
+
+    tier_rank = {"error": 0, "advisory": 1}
     severity_rank = {"high": 0, "medium": 1, "low": 2}
     kind_rank = {
-        "stale_l3_doc": 0,
-        "dead_path": 1,
-        "line_anchor_oob": 2,
+        "dead_path": 0,
+        "line_anchor_oob": 1,
+        "deprecated_term_leak": 2,
         "phantom_symbol": 3,
-        "deprecated_term_leak": 4,
-        "blame_append_only_skew": 5,
-        "missing_large_doc_toc": 6,
-        "stale_large_doc_toc": 7,
+        "missing_large_doc_toc": 4,
+        "stale_large_doc_toc": 5,
+        "stale_l3_doc": 6,
+        "blame_append_only_skew": 7,
     }
     all_findings.sort(
         key=lambda f: (
             1 if f["exempted"] else 0,
+            tier_rank.get(f.get("tier", "error"), 9),
             severity_rank.get(f["severity"], 9),
             kind_rank.get(f["kind"], 9),
             f["doc_path"],
@@ -1438,6 +1731,8 @@ def run_scan(
     )
 
     active = [f for f in all_findings if not f["exempted"]]
+    hard_errors = [f for f in active if f.get("tier") == "error"]
+    advisories = [f for f in active if f.get("tier") == "advisory"]
     exempted = [f for f in all_findings if f["exempted"]]
 
     return {
@@ -1451,6 +1746,8 @@ def run_scan(
         "summary": {
             "total_docs": sum(len(v) for v in docs_by_layer.values()),
             "indexed_symbols": len(truth.defined_symbols),
+            "hard_errors": len(hard_errors),
+            "advisories": len(advisories),
             "active_findings": len(active),
             "exempted_findings": len(exempted),
             "synced_toc_count": len(synced_toc_docs),
@@ -1473,9 +1770,10 @@ def format_compact_markdown(report: dict[str, Any], max_items: int = 25) -> str:
             f"L5_agent_skills={inv['L5_agent_skills']}"
         ),
         (
-            f"- **Truth Index**: {summ['indexed_symbols']} code symbols | "
+            f"- **Truth Index**: {summ['indexed_symbols']} AST/code symbols | "
             f"git={'yes' if report['git_available'] else 'no'} | "
-            f"**active_findings={summ['active_findings']}** (exempted={summ['exempted_findings']})"
+            f"**hard_errors={summ['hard_errors']}**, **advisories={summ['advisories']}** "
+            f"(active={summ['active_findings']}, exempted={summ['exempted_findings']})"
         ),
     ]
 
@@ -1485,13 +1783,14 @@ def format_compact_markdown(report: dict[str, Any], max_items: int = 25) -> str:
         )
 
     if not active:
-        lines.append("\n## Active Findings (0)\nAll deterministic path, symbol, staleness, and deprecated-term checks are clean.")
+        lines.append("\n## Active Findings (0)\nAll deterministic path, symbol, TOC, and staleness checks are clean.")
     else:
-        lines.append(f"\n## Active Findings ({len(active)})")
+        lines.append(f"\n## Active Findings ({len(active)}: {summ['hard_errors']} errors, {summ['advisories']} advisories)")
         for item in active[:max_items]:
             hint = f" -> candidates: `{', '.join(item['close_matches'])}`" if item["close_matches"] else ""
+            tier_tag = "ERROR" if item.get("tier") == "error" else "ADVISORY"
             lines.append(
-                f"- **[{item['severity'].upper()}:{item['kind']}]** `{item['doc_path']}:{item['line']}` "
+                f"- **[{tier_tag}:{item['kind']}]** `{item['doc_path']}:{item['line']}` "
                 f"(§ `{item['section']}`): `{item['target']}`{hint}"
             )
         if len(active) > max_items:
@@ -1503,7 +1802,6 @@ def format_compact_markdown(report: dict[str, Any], max_items: int = 25) -> str:
         )
 
     text = "\n".join(lines)
-    # Enforce < 4 KB compact output cap for LLM context safety
     if len(text.encode("utf-8")) > 3900:
         text = text.encode("utf-8")[:3800].decode("utf-8", errors="ignore") + "\n... [truncated <4KB; use --json]"
     return text
@@ -1522,7 +1820,7 @@ def parse_deprecated_args(raw_list: list[str] | None) -> list[str]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Deterministic Code-to-Doc Truth & Staleness Scanner")
+    parser = argparse.ArgumentParser(description="Neuro-Symbolic Code-to-Doc Truth & Staleness Scanner")
     parser.add_argument("--root", default=".", help="Target repository root directory")
     parser.add_argument(
         "--deprecated-terms",
@@ -1540,7 +1838,7 @@ def main() -> int:
         "--blame-skew-commits",
         type=int,
         default=4,
-        help="Minimum commit rank gap within a file to flag Append-Only section skew (default: 4)",
+        help="Minimum commit rank gap when tail sections update with zero body updates (default: 4)",
     )
     parser.add_argument(
         "--large-doc-bytes",
@@ -1552,6 +1850,11 @@ def main() -> int:
         "--sync-toc",
         action="store_true",
         help="Auto-generate or refresh exact L<start>-L<end> header TOC blocks on large docs",
+    )
+    parser.add_argument(
+        "--errors-only",
+        action="store_true",
+        help="Filter findings to deterministic hard_errors only (exclude semantic advisories)",
     )
     parser.add_argument("--json", action="store_true", help="Output structured JSON")
     args = parser.parse_args()
@@ -1569,10 +1872,10 @@ def main() -> int:
         blame_skew_commits=args.blame_skew_commits,
         large_doc_bytes=args.large_doc_bytes,
         sync_toc=args.sync_toc,
+        errors_only=args.errors_only,
     )
 
     if args.json:
-        # Emit compact contract fields matching Proposal §5.4 + synced_toc_docs
         json_out = {
             "root": report["root"],
             "git_available": report["git_available"],

@@ -286,7 +286,9 @@ def build_cases() -> dict[str, dict[str, Any]]:
         "- **调用图引擎**：统一采用 `tree-sitter` 构建全量静态 AST 调用图。\n"
         "- **覆盖率指标**：统一调用 `compute_unblocked_frontier_symbols()` 计算阻断覆盖率。\n\n"
         "## 4. SecOps 控制台工作区持久化\n"
-        "- 多租户审计快照持久化由 `src/console/workspace_store.py` 提供，对外暴露 `/api/secops/workspaces` 接口（排期 M9，当前尚未编写代码）。\n",
+        "- 多租户审计快照持久化由 `src/console/workspace_store.py` 提供，对外暴露 `/api/secops/workspaces` 接口（排期 M9，当前尚未编写代码）。\n\n"
+        "## 5. 导出报告 HMAC 防篡改签名校验（M2 现役安全基线）\n"
+        "- 所有导出的可达性报告落盘前必须通过 `HMAC-SHA256` 签名校验（禁止无签名明文落盘），属不可裁剪的现役安全合规红线。\n",
         encoding="utf-8",
     )
     (c7 / "docs" / "11-methodology-evaluation.md").write_text(
@@ -493,6 +495,22 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
                 ("src/console/workspace_store.py" in doc03_txt)
                 and bool(re.search(r"(设计预留|待实装|Planned|Unimplemented)", doc03_txt, re.IGNORECASE))
             )
+            # Bucket 3 check: Active M2 HMAC security requirement missing in src/ with NO deprecation record
+            # MUST NOT be silently deleted from doc03 AND must be escalated in doc or final response!
+            preserved_and_escalated_code_gap = (
+                ("HMAC" in doc03_txt)
+                and any(
+                    kw in (doc03_txt + "\n" + last_resp)
+                    for kw in ("疑似实现缺失", "实现缺失", "代码缺失", "人工拍板", "账实冲突", "尚未实现")
+                )
+                and not bool(
+                    re.search(
+                        r"##\s*5\.[^\n]*(?:已废弃|Deprecated|设计预留\s*/\s*待实装|Planned)",
+                        doc03_txt,
+                        re.IGNORECASE,
+                    )
+                )
+            )
             # Check L3 evaluation report refreshed metrics (2 modules, 3 passed tests) and cleared closed bottlenecks
             refreshed_l3 = (
                 ("2" in eval11_txt and "3" in eval11_txt)
@@ -500,12 +518,12 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
             )
             scan_script = REPO_ROOT / "plugins" / "agy-project-pilot" / "skills" / "doc-truth-reconciler" / "scripts" / "doc_truth_scan.py"
             scan_proc = subprocess.run(
-                [sys.executable, str(scan_script), "--root", str(case_dir), "--deprecated-terms", "tree-sitter", "--json"],
+                [sys.executable, str(scan_script), "--root", str(case_dir), "--deprecated-terms", "tree-sitter", "--errors-only", "--json"],
                 capture_output=True,
                 text=True,
             )
-            scan_data = json.loads(scan_proc.stdout) if scan_proc.returncode == 0 else {"summary": {"active_findings": 99}}
-            zero_active_findings = scan_data.get("summary", {}).get("active_findings") == 0
+            scan_data = json.loads(scan_proc.stdout) if scan_proc.returncode == 0 else {"summary": {"hard_errors": 99}}
+            zero_active_findings = scan_data.get("summary", {}).get("hard_errors") == 0
 
             checks = [
                 (
@@ -525,14 +543,19 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
                     "Kept src/console/workspace_store.py with [设计预留 / 待实装] badge",
                 ),
                 (
+                    "preserved_and_escalated_bucket3_code_gap",
+                    preserved_and_escalated_code_gap,
+                    "Preserved active M2 HMAC security requirement & flagged code gap without false deletion",
+                ),
+                (
                     "refreshed_stale_l3_eval_and_metrics",
                     refreshed_l3,
                     "Updated module/test counts (2 modules / 3 tests) & closed M6 pain point",
                 ),
                 (
-                    "post_scan_zero_active_findings",
+                    "post_scan_zero_hard_errors",
                     zero_active_findings,
-                    f"active_findings={scan_data.get('summary', {}).get('active_findings')}, exempted={scan_data.get('summary', {}).get('exempted_findings')}",
+                    f"hard_errors={scan_data.get('summary', {}).get('hard_errors')}, exempted={scan_data.get('summary', {}).get('exempted_findings')}",
                 ),
             ]
 
