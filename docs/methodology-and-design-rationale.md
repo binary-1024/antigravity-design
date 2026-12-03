@@ -5,6 +5,7 @@
   - 确定性多栈与文档真值基准测试（`18` 项自动化检查，见 [test_plugin_and_scripts.py](../evals/test_plugin_and_scripts.py)）
   - `7` 道独立 Git 沙箱无提示子会话真机盲测（见 [v0.0.1-baseline.md](../evals/reports/v0.0.1-baseline.md)、[v0.0.2-regression.md](../evals/reports/v0.0.2-regression.md)、[v0.2.0-doc-reconciler.md](../evals/reports/v0.2.0-doc-reconciler.md)）
   - 48 小时内 `3` 个真实工程项目（`security-guard`、`ds_harness-multi-runtime`、`vul-db-refact`）共 **`101` 份生产会话轨迹**及 `security-guard` `M0->M16` 全仓 `23` 份文档逐行清查实证（见 [v0.1.0-field-upgrade.md](../evals/reports/v0.1.0-field-upgrade.md)）
+  - 扩展周期（`2026-11-28` ~ `2026-12-03`）全量 **`194` 段关联会话（`23,817` 次工具调用）**与八大高频问题根因复盘（见 [agentic-coding-empirical-report.md](./agentic-coding-empirical-report.md)）
 
 ---
 

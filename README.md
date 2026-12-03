@@ -10,7 +10,8 @@
 antigravity-design/
 ├── VERSION                                  # 当前语义化版本号（与 plugin.json 同步）
 ├── docs/
-│   └── methodology-and-design-rationale.md  # 十一大核心设计点的背景、动机、目标与实测效果方法论档案
+│   ├── methodology-and-design-rationale.md  # 十一大核心设计点的背景、动机、目标与实测效果方法论档案
+│   └── agentic-coding-empirical-report.md   # 194 段真实会话与多仓迭代的常见问题、根因与治理成效实证报告
 ├── evals/
 │   ├── test_plugin_and_scripts.py           # 18 项零 Token 确定性静态规范、多栈探测与文档腐败夹具回归测试
 │   ├── stage_and_grade.py                   # 7 道独立 Git 沙箱子会话真机盲测与自动判分器
