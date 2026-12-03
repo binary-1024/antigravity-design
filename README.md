@@ -11,6 +11,7 @@ antigravity-design/
 ├── VERSION                                  # 当前语义化版本号（与 plugin.json 同步）
 ├── docs/
 │   ├── methodology-and-design-rationale.md  # 十四大设计点与第一性原理收敛方法论全景档案
+│   ├── version-evolution-benchmarks.md      # v0.0.1 -> v0.4.1 历次迭代前后效果全量量化对比总账
 │   └── agentic-coding-empirical-report.md   # 194 段跨仓真实会话根因剖析与治理实证报告
 ├── evals/
 │   ├── README.md                            # 评测套件运行指南
@@ -51,7 +52,7 @@ antigravity-design/
    - 同步脚本仅写入 `~/.gemini/config/plugins/agy-project-pilot`。
    - 对所有使用 Google Antigravity（桌面 App、IDE、`agy` CLI）开发的项目**全局自动生效**；绝不写入 `~/.claude`、`~/.cursor`、`~/.codex` 或 `~/.agents`。
 2. **第一性原理分层与单一注入源（稳准省额度）**
-   - **第一层（100% 常驻微内核）**：`rules/AGENTS.md`（`2,477 B <= 2.5 KB`，零 frontmatter）仅保留对冲模型固有偏置的高频门禁（模糊需求编码前阻断、禁删测试断言、编码前反事实三轴自检、沙盒 `EPERM` 零重试、大文档 `L1-L50` 行号切片与正文原地覆写），绝不复读宿主系统提示词。
+   - **第一层（100% 常驻微内核）**：`rules/AGENTS.md`（`2,490 B <= 2.5 KB`，零 frontmatter）仅保留对冲模型固有偏置的高频门禁（微改零多余编译折腾、模糊需求编码前阻断、禁删测试断言、编码前反事实三轴自检、沙盒 `EPERM` 零重试、大文档 `L1-L50` 行号切片与正文原地覆写），绝不复读宿主系统提示词。
    - **第二层（双专职 Skill 纯增量披露）**：
      - `agy-project-pilot`：生成**仅含项目专属物理事实**的根 `AGENTS.md`（消除全局规则双重注入），并按需挂载五阶段架构治理、兼容内置 `generative_ui` 深浅色语义变量的 UI 手册、并行分片准则与长文档 `facts.md` 锁源流水线；
      - `doc-truth-reconciler`：由 `doc_truth_scan.py` 基于 AST 与代码块分析输出确定性 `hard_errors` 与阅读导航 `advisories`（不逼模型乱改稳定章节刷 `git blame`），再由模型执行「已废弃原地覆写 / 待实装打标 / 疑似代码缺失提请拍板」三分裁决。
