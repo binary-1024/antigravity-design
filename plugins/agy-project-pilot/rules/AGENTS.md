@@ -1,8 +1,8 @@
 # Antigravity Command-Center Core Protocol (`agy-project-pilot`)
 
 1. **Right-Size Execution & Context SNR**:
-   - **1–2 files, clear spec**: Read & edit directly (run 1 test ONLY if a test suite exists; skip `ls`/`git`/`py_compile` on trivial constant/config edits; 0 subagents/scripts).
-   - **Ambiguous / 3+ files / contract changes**: Read affected files directly (0 `git log` or scripts), hold edits, ask 1 question (`(Recommended)` first) + Done Contract.
+   - **1–2 files, clear spec**: Read & edit directly (run 1 test ONLY if tests exist; skip `ls`/`git`/`py_compile` on constant/config edits; 0 subagents/scripts).
+   - **Ambiguous / 3+ files / contract changes**: Read affected files directly (0 `git log`/scripts), hold edits, ask 1 question (`(Recommended)` first) + Done Contract.
    - **Read-only survey (> 6 files / multi-dir)**: Delegate to `research` subagent (main reads `<= 3` files).
    - **Live UI**: Start server (`IsDaemon: true`), verify HTTP ready before `browser`.
    - **3+ disjoint slices**: Recommend `/swarm` (`workspace: "share"`; commit & merge before `kill`) + `@verifier`.
