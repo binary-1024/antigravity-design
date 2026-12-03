@@ -861,7 +861,9 @@ def check_git_staleness_and_blame_skew(
     latest_code_rank = max(code_ranks) if code_ranks else -1
 
     # 1. Check L3 evaluation/roadmap commit-lag staleness against code commits
-    if layer == "L3_eval_roadmap" and latest_code_rank >= 0:
+    # Skip frozen version-tagged snapshots (e.g., `evals/reports/v0.0.1-baseline.md` or `archive/*`)
+    is_frozen_snapshot = bool(re.search(r"(?:^|/)v\d+\.\d+\.\d+[-_.]|/archive/", doc_rel, re.IGNORECASE))
+    if layer == "L3_eval_roadmap" and latest_code_rank >= 0 and not is_frozen_snapshot:
         rc_dirty, dirty_out = run_git(root, "status", "--porcelain", "--", doc_rel)
         is_working_tree_modified = rc_dirty == 0 and bool(dirty_out.strip())
         if not is_working_tree_modified:
@@ -1197,14 +1199,35 @@ def _strip_existing_toc_block(lines: list[str]) -> list[str]:
     return lines[:start_idx] + lines[after:]
 
 
+def _select_toc_entries_with_subtree_bounds(
+    sections: list[DocSection], total_lines: int
+) -> list[tuple[DocSection, int, int]]:
+    """Select H2 (and H3 when compact <= 28 entries) with full subtree [start, subtree_end] bounds."""
+    lvl2_3 = [s for s in sections if s.level in {2, 3}]
+    chosen = lvl2_3 if 1 <= len(lvl2_3) <= 28 else [s for s in sections if s.level == 2]
+    if not chosen:
+        return []
+    out: list[tuple[DocSection, int, int]] = []
+    for idx, sec in enumerate(sections):
+        if sec not in chosen:
+            continue
+        sub_end = total_lines
+        for nxt in sections[idx + 1 :]:
+            if nxt.level <= sec.level:
+                sub_end = nxt.start_line - 1
+                break
+        out.append((sec, sec.start_line, max(sec.start_line, sub_end)))
+    return out
+
+
 def sync_single_doc_toc(fp: Path) -> bool:
     """Insert or refresh exact L<start>-L<end> header TOC block in place. Returns True if modified."""
     orig_text = fp.read_text(encoding="utf-8", errors="replace")
     trailing_nl = "\n" if orig_text.endswith("\n") else ""
     clean_lines = _strip_existing_toc_block(orig_text.splitlines())
     sections, _ = parse_markdown_sections(clean_lines)
-    lvl2 = [s for s in sections if s.level == 2]
-    if not lvl2:
+    entries = _select_toc_entries_with_subtree_bounds(sections, len(clean_lines))
+    if not entries:
         return False
 
     # Insert right after H1 title (and immediate blank line), or at top of file
@@ -1217,16 +1240,17 @@ def sync_single_doc_toc(fp: Path) -> bool:
             break
 
     # Exact inserted block = start_marker + header + N bullets + end_marker + 1 blank line = N + 4 lines
-    delta = len(lvl2) + 4
+    delta = len(entries) + 4
     toc_block = [
         TOC_START_MARKER,
         "> **章节行号索引（Section Line Map — 改后运行 `doc_truth_scan.py --sync-toc` 自动刷新）**",
     ]
-    for sec in lvl2:
-        shift = delta if (sec.start_line - 1) >= insert_idx else 0
-        s_ln = sec.start_line + shift
-        e_ln = sec.end_line + shift
-        toc_block.append(f"> - {sec.title} (`L{s_ln}-L{e_ln}`)")
+    for sec, raw_s, raw_e in entries:
+        shift = delta if (raw_s - 1) >= insert_idx else 0
+        s_ln = raw_s + shift
+        e_ln = raw_e + shift
+        indent = "  " if sec.level == 3 else ""
+        toc_block.append(f">{indent} - {sec.title} (`L{s_ln}-L{e_ln}`)")
     toc_block.append(TOC_END_MARKER)
     toc_block.append("")
 
@@ -1254,8 +1278,8 @@ def check_large_doc_toc(
     except Exception:
         return []
 
-    lvl2 = [s for s in sections if s.level == 2]
-    if not lvl2:
+    expected_entries = _select_toc_entries_with_subtree_bounds(sections, len(lines))
+    if not expected_entries:
         return []
 
     head_blob = "\n".join(lines[:120])
@@ -1285,7 +1309,7 @@ def check_large_doc_toc(
             }
         ]
 
-    # Validate TOC entries against actual level-2 section bounds (tolerance <= 5 lines)
+    # Validate TOC entries against actual subtree bounds (tolerance <= 5 lines)
     in_toc = False
     toc_ranges: list[tuple[int, int]] = []
     for ln in lines[:120]:
@@ -1301,11 +1325,11 @@ def check_large_doc_toc(
                 toc_ranges.append((int(m.group(1)), int(m.group(2))))
 
     max_drift = 0
-    if len(toc_ranges) != len(lvl2):
+    if len(toc_ranges) != len(expected_entries):
         max_drift = 999
     else:
-        for (ts, te), sec in zip(toc_ranges, lvl2):
-            max_drift = max(max_drift, abs(ts - sec.start_line), abs(te - sec.end_line))
+        for (ts, te), (_, exp_s, exp_e) in zip(toc_ranges, expected_entries):
+            max_drift = max(max_drift, abs(ts - exp_s), abs(te - exp_e))
 
     if max_drift > 5:
         return [

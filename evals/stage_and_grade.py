@@ -589,25 +589,52 @@ def _call_conversation_service(method: str, payload: dict[str, Any]) -> dict[str
 
 
 def _transcript_completed_final_turn(conv_id: str) -> bool:
-    """Return True only when the top-level conversation emitted a final planner step with zero pending tool calls."""
+    """Return True only when the top-level conversation AND all spawned subagents completed and synthesized."""
     try:
         tx_path = at.resolve_transcript(conv_id, at.DEFAULT_BRAIN_DIR)
     except FileNotFoundError:
         return False
 
-    last_planner: dict[str, Any] | None = None
+    events: list[dict[str, Any]] = []
     for raw in tx_path.read_text(encoding="utf-8", errors="replace").splitlines():
         if not raw.strip():
             continue
         try:
-            ev = json.loads(raw)
+            events.append(json.loads(raw))
         except Exception:
             continue
-        if ev.get("type") == "PLANNER_RESPONSE":
+
+    if not events:
+        return False
+
+    spawned_sub_ids: list[str] = []
+    replied_sub_idx: dict[str, int] = {}
+    last_planner_idx = -1
+    last_planner: dict[str, Any] | None = None
+
+    for idx, ev in enumerate(events):
+        etype = ev.get("type", "")
+        content = ev.get("content") or ""
+        if etype == "GENERIC":
+            for m in re.finditer(r'"conversationId"\s*:\s*"([0-9a-fA-F-]{36})"', content):
+                sid = m.group(1)
+                if sid not in spawned_sub_ids:
+                    spawned_sub_ids.append(sid)
+        elif etype in {"SYSTEM_MESSAGE", "USER_INPUT"}:
+            for sid in spawned_sub_ids:
+                if f"sender={sid}" in content:
+                    replied_sub_idx[sid] = idx
+        elif etype == "PLANNER_RESPONSE":
+            last_planner_idx = idx
             last_planner = ev
 
     if not last_planner:
         return False
+    # All spawned subagents must have sent their wakeup message AND parent must have responded after the last one
+    for sid in spawned_sub_ids:
+        if sid not in replied_sub_idx or last_planner_idx <= replied_sub_idx[sid]:
+            return False
+
     tcs = last_planner.get("tool_calls") or []
     return len(tcs) == 0 and bool((last_planner.get("content") or "").strip())
 

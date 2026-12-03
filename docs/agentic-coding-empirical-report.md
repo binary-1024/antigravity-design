@@ -1,5 +1,24 @@
 # Antigravity Agentic Coding 常见问题、根因剖析与治理成效实证报告
 
+<!-- agy-toc:start -->
+> **章节行号索引（Section Line Map — 改后运行 `doc_truth_scan.py --sync-toc` 自动刷新）**
+> - 1. 全景概览：双螺旋演进样本与核心量化总表 (`L30-L69`)
+>   - 1.1 全量会话遥测样本分布（`2026-11-28` → `2026-12-03`） (`L43-L54`)
+>   - 1.2 八大高频问题与治理成效总览表 (`L55-L69`)
+> - 2. 八大高频问题深度复盘（问题 → 背景 → 根因 → 解法 → 实测对比） (`L70-L258`)
+>   - 问题一：上下文腐败与“只追加不清理”投毒（Append-Only Bloat & Context Poisoning） (`L72-L94`)
+>   - 问题二：过度工程化 vs 盲目开写失衡（Mis-calibrated Task Routing & Step-Zero Overhead） (`L95-L120`)
+>   - 问题三：单点打补丁与启发式硬门禁反噬（Point-Fix Band-Aids & Heuristic Over-Blocking） (`L121-L145`)
+>   - 问题四：“表面全绿”幻觉——弱断言、快捷硬编码与跨层/并发漏测（Illusion of Green CI & Hidden Bugs） (`L146-L166`)
+>   - 问题五：子 Shell 环境失忆、引号地狱与轮询空转（Runtime Toolchain Friction） (`L167-L201`)
+>   - 问题六：多智能体并发踩踏、工作区误杀与长会话压缩失忆（Multi-Agent & State Hazards） (`L202-L219`)
+>   - 问题七：前端“AI 模板味”与 Demo 级交互返工（AI-Template UI Slop & Scale Blindness） (`L220-L238`)
+>   - 问题八：规模悬崖、Prefix KV-Cache 自毁与次生副作用盲区（Scale Cliffs & 2nd-Order Side Effects） (`L239-L258`)
+> - 3. 方法论提炼与 `antigravity-design`（`v0.3.0`）下一步演进建议 (`L259-L289`)
+>   - 3.1 实战验证的五条 Agentic Engineering 核心铁律 (`L261-L270`)
+>   - 3.2 基于最新日志缺口的 4 项可落地优化建议（面向 `antigravity-design` `v0.3.0`） (`L271-L289`)
+<!-- agy-toc:end -->
+
 > **实证基线范围**：`2026-11-28` 至 `2026-12-03`（约 `5` 天高密度研发周期）  
 > **核验数据源**：
 > 1. **主力业务仓 ``security-guard`` (`docs/STATUS.md`)**：`37` 次 Git 提交（`41e7fa0` → `0fd4538`，净跨度 `86.6` 小时），构建 `65` 个 Python 核心模块（`56,198` 净 LoC）、`26` 个前端源码文件（`14,813` 净 LoC）、`53` 个前后端测试文件（`42,805` 净 LoC）与 `86` 个密封靶标 + `12` 例 `Canary` 金丝雀集；
