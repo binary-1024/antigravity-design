@@ -15,4 +15,5 @@ __pycache__/
 
 # Ephemeral evaluation sandboxes
 evals/.runs/
+evals/_runs/
 

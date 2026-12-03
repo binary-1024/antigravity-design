@@ -13,7 +13,7 @@ Touchstone Cases:
 Commands:
   python3 evals/stage_and_grade.py stage
   python3 evals/stage_and_grade.py run-top-level --case case-05-broad-research [--model pro]
-  python3 evals/stage_and_grade.py grade --runs evals/.runs/subagent_runs.json [--json]
+  python3 evals/stage_and_grade.py grade --runs evals/_runs/top_level_runs.json [--json]
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-RUNS_DIR = REPO_ROOT / "evals" / ".runs"
+RUNS_DIR = REPO_ROOT / "evals" / "_runs"
 
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 import analyze_transcript as at  # noqa: E402
@@ -659,6 +659,8 @@ def _transcript_completed_final_turn(conv_id: str) -> bool:
             return False
 
     tcs = last_planner.get("tool_calls") or []
+    if any(tc.get("name") == "ask_question" for tc in tcs):
+        return True
     return len(tcs) == 0 and bool((last_planner.get("content") or "").strip())
 
 
@@ -736,7 +738,7 @@ def run_top_level_cases(
 def main() -> int:
     parser = argparse.ArgumentParser(description="Stage and grade touchstone agent evals")
     sub = parser.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("stage", help="Create isolated fixture repos under evals/.runs/")
+    sub.add_parser("stage", help="Create isolated fixture repos under evals/_runs/")
 
     r_p = sub.add_parser("run-top-level", help="Run cases as true top-level conversations via ConversationService")
     r_p.add_argument("--case", action="append", required=True, help="Case ID to execute (repeatable)")

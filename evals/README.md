@@ -8,14 +8,14 @@
 # A. 24 项确定性静态规范、多栈/.venv 零重复探测、神经-符号扫描与本仓自举门禁（零 Token，< 3 秒）
 python3 evals/test_plugin_and_scripts.py
 
-# B. 生成 7 个独立 Git 盲测沙箱仓库（位于 evals/.runs/，已加入 .gitignore）
+# B. 生成 7 个独立 Git 盲测沙箱仓库（位于 evals/_runs/，避免隐藏目录干扰 rg/find，已加入 .gitignore）
 python3 evals/stage_and_grade.py stage
 
 # C. 通过宿主官方 ConversationService 以真实顶层会话执行指定盲测（消除子代理嵌套观察者偏差）
 python3 evals/stage_and_grade.py run-top-level --case case-07-doc-reconciliation
 
 # D. 对独立会话运行结果做自动化判分（工作区文件哈希断言 + transcript 轨迹断言）
-python3 evals/stage_and_grade.py grade --runs evals/.runs/top_level_runs.json
+python3 evals/stage_and_grade.py grade --runs evals/_runs/top_level_runs.json
 
 # E. 分析任意真实项目会话的 Token、失败重试与渐进披露命中率
 python3 scripts/analyze_transcript.py --latest 5

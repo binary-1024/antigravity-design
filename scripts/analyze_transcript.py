@@ -154,6 +154,11 @@ def analyze_transcript_file(jsonl_path: Path) -> dict[str, Any]:
                     if msg:
                         final_model_texts.append(msg)
 
+                elif name == "ask_question":
+                    qs = args.get("questions")
+                    if qs:
+                        final_model_texts.append(json.dumps(qs, ensure_ascii=False))
+
             if parsed_tcs:
                 last_tool_calls_at_step[sidx] = parsed_tcs
 
@@ -175,7 +180,11 @@ def analyze_transcript_file(jsonl_path: Path) -> dict[str, Any]:
         "user_turns": user_turns,
         "planner_steps": planner_steps,
         "total_tool_calls": sum(tool_counts.values()),
-        "workspace_tool_calls": sum(v for k, v in tool_counts.items() if k != "send_message"),
+        "workspace_tool_calls": sum(
+            v
+            for k, v in tool_counts.items()
+            if k not in {"send_message", "update_focus", "update_steps", "ask_question"}
+        ),
         "tool_counts": dict(tool_counts),
         "tokens": {
             "fresh_input": input_tokens,

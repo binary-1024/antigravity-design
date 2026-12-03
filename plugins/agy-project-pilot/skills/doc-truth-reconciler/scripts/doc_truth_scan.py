@@ -56,6 +56,7 @@ IGNORE_DIRS = {
     ".tox",
     "coverage",
     ".runs",
+    "_runs",
     ".idea",
     ".vscode",
 }
