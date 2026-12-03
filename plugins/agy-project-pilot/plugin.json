@@ -1,7 +1,7 @@
 {
   "name": "agy-project-pilot",
   "displayName": "Antigravity Project Pilot",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "First-principles Command-Center plugin for Google Antigravity: right-sized task routing, counterfactual safety gates, zero-duplication project bootstrap, and neuro-symbolic doc truth reconciliation.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
