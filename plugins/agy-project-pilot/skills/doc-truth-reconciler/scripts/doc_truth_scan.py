@@ -1174,13 +1174,186 @@ def scan_single_doc(
     return sections, findings
 
 
+TOC_START_MARKER = "<!-- agy-toc:start -->"
+TOC_END_MARKER = "<!-- agy-toc:end -->"
+TOC_ENTRY_RE = re.compile(r"\(`L(\d+)-L(\d+)`\)\s*$")
+SPLIT_RECOMMEND_BYTES = 100_000
+
+
+def _strip_existing_toc_block(lines: list[str]) -> list[str]:
+    start_idx = -1
+    end_idx = -1
+    for i, ln in enumerate(lines[:120]):
+        if ln.strip() == TOC_START_MARKER:
+            start_idx = i
+        elif start_idx >= 0 and ln.strip() == TOC_END_MARKER:
+            end_idx = i
+            break
+    if start_idx < 0 or end_idx < start_idx:
+        return list(lines)
+    after = end_idx + 1
+    if after < len(lines) and not lines[after].strip():
+        after += 1
+    return lines[:start_idx] + lines[after:]
+
+
+def sync_single_doc_toc(fp: Path) -> bool:
+    """Insert or refresh exact L<start>-L<end> header TOC block in place. Returns True if modified."""
+    orig_text = fp.read_text(encoding="utf-8", errors="replace")
+    trailing_nl = "\n" if orig_text.endswith("\n") else ""
+    clean_lines = _strip_existing_toc_block(orig_text.splitlines())
+    sections, _ = parse_markdown_sections(clean_lines)
+    lvl2 = [s for s in sections if s.level == 2]
+    if not lvl2:
+        return False
+
+    # Insert right after H1 title (and immediate blank line), or at top of file
+    insert_idx = 0
+    for idx, ln in enumerate(clean_lines[:15]):
+        if ln.startswith("# "):
+            insert_idx = idx + 1
+            while insert_idx < len(clean_lines) and not clean_lines[insert_idx].strip():
+                insert_idx += 1
+            break
+
+    # Exact inserted block = start_marker + header + N bullets + end_marker + 1 blank line = N + 4 lines
+    delta = len(lvl2) + 4
+    toc_block = [
+        TOC_START_MARKER,
+        "> **章节行号索引（Section Line Map — 改后运行 `doc_truth_scan.py --sync-toc` 自动刷新）**",
+    ]
+    for sec in lvl2:
+        shift = delta if (sec.start_line - 1) >= insert_idx else 0
+        s_ln = sec.start_line + shift
+        e_ln = sec.end_line + shift
+        toc_block.append(f"> - {sec.title} (`L{s_ln}-L{e_ln}`)")
+    toc_block.append(TOC_END_MARKER)
+    toc_block.append("")
+
+    new_lines = clean_lines[:insert_idx] + toc_block + clean_lines[insert_idx:]
+    new_text = "\n".join(new_lines) + (trailing_nl or "\n")
+    if new_text != orig_text:
+        fp.write_text(new_text, encoding="utf-8")
+        return True
+    return False
+
+
+def check_large_doc_toc(
+    root: Path,
+    doc_rel: str,
+    layer: str,
+    sections: list[DocSection],
+    large_doc_bytes: int,
+) -> list[dict[str, Any]]:
+    if layer not in {"L1_rules", "L2_design", "L3_eval_roadmap"} or not doc_rel.lower().endswith((".md", ".mdx")):
+        return []
+    fp = root / doc_rel
+    try:
+        raw_bytes = fp.stat().st_size
+        lines = fp.read_text(encoding="utf-8", errors="replace").splitlines()
+    except Exception:
+        return []
+
+    lvl2 = [s for s in sections if s.level == 2]
+    if not lvl2:
+        return []
+
+    head_blob = "\n".join(lines[:120])
+    has_toc = (TOC_START_MARKER in head_blob) and (TOC_END_MARKER in head_blob)
+    if raw_bytes < large_doc_bytes and not has_toc:
+        return []
+
+    split_hint = " (>100KB: consider splitting into subdomain docs)" if raw_bytes >= SPLIT_RECOMMEND_BYTES else ""
+    kb_size = round(raw_bytes / 1024, 1)
+
+    if not has_toc:
+        return [
+            {
+                "severity": "medium",
+                "kind": "missing_large_doc_toc",
+                "layer": layer,
+                "doc_path": doc_rel,
+                "line": 1,
+                "section": sections[0].title if sections else "(Document Root)",
+                "target": f"{kb_size}KB_missing_line_toc",
+                "close_matches": [],
+                "detail": (
+                    f"Living doc is {kb_size}KB (>46KB read_file window) without a header Section Line Map; "
+                    f"run `doc_truth_scan.py --root . --sync-toc`{split_hint}."
+                ),
+                "exempted": False,
+            }
+        ]
+
+    # Validate TOC entries against actual level-2 section bounds (tolerance <= 5 lines)
+    in_toc = False
+    toc_ranges: list[tuple[int, int]] = []
+    for ln in lines[:120]:
+        s = ln.strip()
+        if s == TOC_START_MARKER:
+            in_toc = True
+            continue
+        if s == TOC_END_MARKER:
+            break
+        if in_toc:
+            m = TOC_ENTRY_RE.search(s)
+            if m:
+                toc_ranges.append((int(m.group(1)), int(m.group(2))))
+
+    max_drift = 0
+    if len(toc_ranges) != len(lvl2):
+        max_drift = 999
+    else:
+        for (ts, te), sec in zip(toc_ranges, lvl2):
+            max_drift = max(max_drift, abs(ts - sec.start_line), abs(te - sec.end_line))
+
+    if max_drift > 5:
+        return [
+            {
+                "severity": "medium",
+                "kind": "stale_large_doc_toc",
+                "layer": layer,
+                "doc_path": doc_rel,
+                "line": 1,
+                "section": sections[0].title if sections else "(Document Root)",
+                "target": f"toc_drift_{max_drift}_lines",
+                "close_matches": [],
+                "detail": (
+                    f"Header Section Line Map drifted from actual headings (max_drift={max_drift} lines); "
+                    f"run `doc_truth_scan.py --root . --sync-toc`{split_hint}."
+                ),
+                "exempted": False,
+            }
+        ]
+    return []
+
+
 def run_scan(
     root: Path,
     deprecated_terms: list[str],
     stale_commit_gap: int = 5,
     blame_skew_commits: int = 4,
+    large_doc_bytes: int = 40_000,
+    sync_toc: bool = False,
 ) -> dict[str, Any]:
     docs_by_layer, truth = build_repo_index(root)
+    synced_toc_docs: list[str] = []
+    if sync_toc:
+        for layer in ("L1_rules", "L2_design", "L3_eval_roadmap"):
+            for doc_rel in docs_by_layer[layer]:
+                if not doc_rel.lower().endswith((".md", ".mdx")):
+                    continue
+                fp = root / doc_rel
+                try:
+                    raw_txt = fp.read_text(encoding="utf-8", errors="replace")
+                except Exception:
+                    continue
+                if fp.stat().st_size >= large_doc_bytes or TOC_START_MARKER in raw_txt[:4096]:
+                    if sync_single_doc_toc(fp):
+                        synced_toc_docs.append(doc_rel)
+        if synced_toc_docs:
+            docs_by_layer, truth = build_repo_index(root)
+
     git_ok, sha_to_rank, code_ranks, recent_subjects = collect_git_timeline(root)
     has_code_files = any(Path(f).suffix.lower() in CODE_EXTENSIONS for f in truth.rel_files)
 
@@ -1196,6 +1369,15 @@ def run_scan(
                 has_code_files=has_code_files,
             )
             all_findings.extend(doc_findings)
+            all_findings.extend(
+                check_large_doc_toc(
+                    root=root,
+                    doc_rel=doc_rel,
+                    layer=layer,
+                    sections=sections,
+                    large_doc_bytes=large_doc_bytes,
+                )
+            )
             if git_ok and sections:
                 all_findings.extend(
                     check_git_staleness_and_blame_skew(
@@ -1218,6 +1400,8 @@ def run_scan(
         "phantom_symbol": 3,
         "deprecated_term_leak": 4,
         "blame_append_only_skew": 5,
+        "missing_large_doc_toc": 6,
+        "stale_large_doc_toc": 7,
     }
     all_findings.sort(
         key=lambda f: (
@@ -1238,12 +1422,14 @@ def run_scan(
         "inventory": {k: len(v) for k, v in docs_by_layer.items()},
         "docs_by_layer": docs_by_layer,
         "recent_commits_sample": [f"{h} {s}" for h, s in recent_subjects[:8]],
+        "synced_toc_docs": synced_toc_docs,
         "findings": all_findings,
         "summary": {
             "total_docs": sum(len(v) for v in docs_by_layer.values()),
             "indexed_symbols": len(truth.defined_symbols),
             "active_findings": len(active),
             "exempted_findings": len(exempted),
+            "synced_toc_count": len(synced_toc_docs),
         },
     }
 
@@ -1332,6 +1518,17 @@ def main() -> int:
         default=4,
         help="Minimum commit rank gap within a file to flag Append-Only section skew (default: 4)",
     )
+    parser.add_argument(
+        "--large-doc-bytes",
+        type=int,
+        default=40_000,
+        help="Byte threshold requiring a header Section Line Map TOC (default: 40000)",
+    )
+    parser.add_argument(
+        "--sync-toc",
+        action="store_true",
+        help="Auto-generate or refresh exact L<start>-L<end> header TOC blocks on large docs",
+    )
     parser.add_argument("--json", action="store_true", help="Output structured JSON")
     args = parser.parse_args()
 
@@ -1346,15 +1543,18 @@ def main() -> int:
         deprecated_terms=dep_terms,
         stale_commit_gap=args.stale_commit_gap,
         blame_skew_commits=args.blame_skew_commits,
+        large_doc_bytes=args.large_doc_bytes,
+        sync_toc=args.sync_toc,
     )
 
     if args.json:
-        # Emit compact contract fields matching Proposal §5.4
+        # Emit compact contract fields matching Proposal §5.4 + synced_toc_docs
         json_out = {
             "root": report["root"],
             "git_available": report["git_available"],
             "inventory": report["inventory"],
             "docs_by_layer": report["docs_by_layer"],
+            "synced_toc_docs": report["synced_toc_docs"],
             "findings": report["findings"],
             "summary": report["summary"],
         }

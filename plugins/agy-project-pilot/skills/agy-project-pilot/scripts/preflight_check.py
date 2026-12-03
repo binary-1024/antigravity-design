@@ -12,7 +12,9 @@ Audits a project directory for Antigravity best practices:
 from __future__ import annotations
 
 import argparse
+import errno
 import json
+import os
 import re
 import subprocess
 import sys
@@ -226,6 +228,53 @@ def detect_subshell_path_gaps() -> tuple[list[str], list[str]]:
     return needed_dirs, found_tools
 
 
+def probe_venv_and_git_sandbox(root: Path) -> list[str]:
+    """Distinguish missing .venv vs macOS sandbox/volume EPERM (exit=127) & read-only .git."""
+    notes: list[str] = []
+    for venv_name in (".venv", "venv"):
+        vpy = root / venv_name / "bin" / "python"
+        if not (vpy.exists() or vpy.is_symlink()):
+            continue
+        rel = f"{venv_name}/bin/python"
+        if not vpy.exists():
+            notes.append(f"[!] Venv Broken Symlink: `{rel}` target does not exist — use system `python3` / `uv`.")
+            continue
+        try:
+            proc = subprocess.run(
+                [str(vpy), "-V"],
+                cwd=str(root),
+                capture_output=True,
+                text=True,
+                timeout=3,
+            )
+            combined = f"{proc.stdout}\n{proc.stderr}".strip()
+            if proc.returncode == 0:
+                notes.append(f"[OK] Venv Executable: `{rel}` ({combined})")
+            elif "operation not permitted" in combined.lower() or "permission denied" in combined.lower():
+                notes.append(
+                    f"[!] Sandbox EPERM Blocked: `{rel}` returned Operation not permitted / Permission denied "
+                    "(zsh often reports exit=127; 0 retries — use sanctioned host `python3` or delegate to parent session)."
+                )
+            else:
+                notes.append(f"[!] Venv Exec Failed: `{rel}` exited {proc.returncode} ({combined[:120]}).")
+        except PermissionError as exc:
+            kind = "EPERM" if getattr(exc, "errno", None) == errno.EPERM else "PermissionError"
+            notes.append(
+                f"[!] Sandbox {kind} Blocked: `{rel}` cannot execute ({exc}; zsh reports exit=127 — "
+                "do NOT retry `.venv` wrappers; use sanctioned host `python3` or parent session)."
+            )
+        except OSError as exc:
+            notes.append(f"[!] Venv OS Exec Error: `{rel}` failed ({exc}) — fall back to host `python3`.")
+
+    git_dir = root / ".git"
+    if git_dir.is_dir() and not os.access(git_dir, os.W_OK):
+        notes.append(
+            "[!] Read-Only `.git/` Sandbox: `.git/index.lock` writes will fail with `Operation not permitted` — "
+            "avoid mutating Git commands or return to permitted parent session."
+        )
+    return notes
+
+
 def audit_rules_and_customizations(root: Path) -> dict:
     rule_files: list[Path] = []
     for name in ("AGENTS.md", "GEMINI.md"):
@@ -318,6 +367,13 @@ def main() -> int:
         print("\n[Subshell PATH] Extra directories required in non-login zsh:")
         print(f"    - Detected tools: {', '.join(found_tools)}")
         print(f"    - Recommended prefix: {export_stmt}")
+
+    # 3c. Venv Execution & Git Lock Sandbox Probe
+    sandbox_notes = probe_venv_and_git_sandbox(root)
+    if sandbox_notes:
+        print("\n[Sandbox & Runtime Exec Probe]")
+        for sn in sandbox_notes:
+            print(f"    - {sn}")
 
     # 4. Customizations & Rule Budget
     cust = audit_rules_and_customizations(root)

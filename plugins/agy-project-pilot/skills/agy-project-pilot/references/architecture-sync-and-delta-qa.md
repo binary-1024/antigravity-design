@@ -27,6 +27,7 @@ docs/
    Code and design docs must never drift, and **early normative sections must never contradict late milestone sections**:
    - **Overwrite In Place**: Whenever implementation findings or architectural shifts supersede an earlier rule/signature, **update and replace the normative body clause in place** (`§1..§N`) in addition to appending a dated `## 变更记录 (Changelog)` note — **never** leave obsolete rules standing in early sections while merely appending a new `## Mn Update` section at the bottom.
    - **Explicit Planned Isolation**: Any designed module, endpoint, or config not yet implemented in `src/` MUST carry an explicit **`[设计预留 / 待实装]`** (`[Planned / Unimplemented]`) badge so future sessions never mistake blueprints for live code.
+   - **Large Living Doc Line-Range TOC (`> 40 KB`)**: Host `read_file` caps single reads at `46,080 bytes`. For living design docs exceeding `40 KB`, maintain a compact header line-range map (`<!-- agy-toc:start --> ... <!-- agy-toc:end -->`) via `doc_truth_scan.py --root . --sync-toc`. Always read `L1–L45` first to locate section line bounds, then read/edit exact `StartLine`/`EndLine` slices (never paginate blindly from line 1). Split docs exceeding `100 KB` into subdomain files.
    - **Propagation Chain**:
      - Scope / environment / constraint change -> `01` -> `02..05`
      - Module boundary / state transition change -> `02` -> `03..05`
@@ -45,7 +46,12 @@ Whenever diagnosing a non-trivial bug, design flaw, or unexpected benchmark fail
 2. **背景与触发路径（Context）**：在推进什么目标/功能、什么输入条件下暴露了该问题。
 3. **定性与共性场景抽象（Class of Issue）**：判断它是孤立笔误，还是一类共性场景（如：非登录子 Shell 环境缺失、异步上下文断链、空集合/极端规模边界、跨进程竞争）？归纳出触发此类问题的通用条件。
 4. **通用解决方案（Systemic Fix）**：在架构/契约/公共基础设施层一次性根治这一类场景，并自查是否引入新的耦合或特判硬编码。
-5. **实测与回归效果（Verified Impact）**：给出修复前后的单测、覆盖率或基准对比证据。
+5. **拍板前次生副作用必检四问（Second-Order Side-Effect Gate）**：在落盘多文件架构、缓存/配额、并发状态或安全判定改动前，强制逐项逆向自检：
+   - **① 计量与熔断耦合（Metering & Quota Skew）**：引入缓存命中（如 KV-Cache 复用）、上下文折叠或内部重试后，Token 预算器、计费账本或限流计数器是否误将廉价缓存/重试按 `1:1` 计入熔断上限，引发提早误熔断？
+   - **② 终态轮询死循环（Terminal-State Loops）**：前端 `useEffect`、轮询器或事件订阅在任务进入终态（`completed` / `failed` / `cancelled`）后，是否会因回调引用刷新或依赖数组变化继续触发无限请求风暴？
+   - **③ 标识清洗碰撞（ID Sanitization Collisions）**：将业务 ID、URI 或分支名转为文件名/锁名/缓存 Key（如将 `:`、`/` 统一替换为 `_`）时，`scan:a` 与 `scan/a` 在并发下是否会撞名串号、互相覆盖或误取消？
+   - **④ 早退分支默认关闭（Fail-Closed Defaults）**：超时、服务未就绪、解析失败或缺省字段的提前返回分支中，所有鉴权、放行、命中判定布尔值是否一律显式默认 **`False`**（严禁硬编码默认 `True`）？
+6. **实测与回归效果（Verified Impact）**：给出修复前后的单测、覆盖率或基准对比证据。
 
 ---
 

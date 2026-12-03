@@ -37,6 +37,8 @@ Never rely on conversational memory or partial file sampling to spot dead paths,
    python3 ~/.gemini/config/plugins/agy-project-pilot/skills/doc-truth-reconciler/scripts/doc_truth_scan.py --root .
    # Machine-readable full report when triaging many findings:
    python3 ~/.gemini/config/plugins/agy-project-pilot/skills/doc-truth-reconciler/scripts/doc_truth_scan.py --root . --deprecated-terms "<term1,term2>" --json
+   # Auto-generate or refresh exact `L<start>-L<end>` Section Line Maps on >40KB docs:
+   python3 ~/.gemini/config/plugins/agy-project-pilot/skills/doc-truth-reconciler/scripts/doc_truth_scan.py --root . --sync-toc
    ```
 
 What `doc_truth_scan.py` pinpoints in ~1 second (zero LLM tokens):
@@ -46,6 +48,7 @@ What `doc_truth_scan.py` pinpoints in ~1 second (zero LLM tokens):
 - **`phantom_symbol`**: Cross-checks inline function calls (`fn()`), multi-segment identifiers, and repo CLI flags against AST/regex code definitions and suggests `close_matches` rename candidates.
 - **`blame_append_only_skew`**: Uses intra-file `git blame` commit-rank gaps to spotlight early normative sections left untouched while late milestone/changelog sections were appended.
 - **`deprecated_term_leak`**: Flags abandoned paradigm keywords appearing outside `Changelog` / `[历史方案 / 已废弃]` scopes.
+- **`missing_large_doc_toc` & `stale_large_doc_toc` (`> 40 KB` Living Docs)**: Flags large Markdown docs exceeding the host `46 KB` single-read cap that lack an accurate `<!-- agy-toc:start -->` Section Line Map (pass `--sync-toc` to refresh exact `L<start>-L<end>` anchors so edits take 2 targeted reads instead of blind pagination; split docs `> 100 KB` by subdomain).
 
 ---
 

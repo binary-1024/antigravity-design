@@ -12,6 +12,7 @@ Touchstone Cases:
 
 Commands:
   python3 evals/stage_and_grade.py stage
+  python3 evals/stage_and_grade.py run-top-level --case case-05-broad-research [--model pro]
   python3 evals/stage_and_grade.py grade --runs evals/.runs/subagent_runs.json [--json]
 """
 
@@ -20,10 +21,13 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
 import sys
+import time
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -561,10 +565,136 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
     }
 
 
+def _call_conversation_service(method: str, payload: dict[str, Any]) -> dict[str, Any]:
+    """Call local Antigravity ConversationService HTTP+JSON API (eliminates subagent nesting bias)."""
+    ls_addr = os.environ.get("ANTIGRAVITY_LS_ADDRESS", "").strip()
+    csrf = os.environ.get("ANTIGRAVITY_CSRF_TOKEN", "").strip()
+    if not ls_addr or not csrf:
+        raise RuntimeError(
+            "ANTIGRAVITY_LS_ADDRESS / ANTIGRAVITY_CSRF_TOKEN not set; run inside an Antigravity session."
+        )
+    url = f"http://{ls_addr}/product.v1.ConversationService/{method}"
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "Connect-Protocol-Version": "1",
+            "x-antigravity-csrf-token": csrf,
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def _transcript_completed_final_turn(conv_id: str) -> bool:
+    """Return True only when the top-level conversation emitted a final planner step with zero pending tool calls."""
+    try:
+        tx_path = at.resolve_transcript(conv_id, at.DEFAULT_BRAIN_DIR)
+    except FileNotFoundError:
+        return False
+
+    last_planner: dict[str, Any] | None = None
+    for raw in tx_path.read_text(encoding="utf-8", errors="replace").splitlines():
+        if not raw.strip():
+            continue
+        try:
+            ev = json.loads(raw)
+        except Exception:
+            continue
+        if ev.get("type") == "PLANNER_RESPONSE":
+            last_planner = ev
+
+    if not last_planner:
+        return False
+    tcs = last_planner.get("tool_calls") or []
+    return len(tcs) == 0 and bool((last_planner.get("content") or "").strip())
+
+
+def run_top_level_cases(
+    case_ids: list[str],
+    model: str | None,
+    timeout_sec: int,
+    archive_after: bool,
+    runs_out: Path,
+) -> dict[str, str]:
+    """Launch true root-level conversations via ConversationService (zero parent subagent nesting)."""
+    baseline_path = RUNS_DIR / "baseline_state.json"
+    if not baseline_path.is_file():
+        build_cases()
+    baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
+    project_id = os.environ.get("ANTIGRAVITY_PROJECT_ID", "").strip()
+
+    existing_map: dict[str, str] = {}
+    if runs_out.is_file():
+        try:
+            existing_map = json.loads(runs_out.read_text(encoding="utf-8"))
+        except Exception:
+            existing_map = {}
+
+    for cid in case_ids:
+        if cid not in baseline:
+            raise ValueError(f"Unknown case_id: {cid}")
+        meta = baseline[cid]
+        req_body: dict[str, Any] = {
+            "title": f"[Eval Top-Level] {cid}",
+            "tags": ["agy-eval", cid],
+            "prompt": [{"text": meta["prompt"]}],
+        }
+        if project_id:
+            req_body["projectId"] = project_id
+        if model:
+            req_body["model"] = model
+
+        created = _call_conversation_service("CreateConversation", req_body)
+        conv_id = created["conversation"]["id"]
+        print(f"[run-top-level] Launched {cid} -> conversationId={conv_id}")
+
+        deadline = time.monotonic() + timeout_sec
+        saw_running = False
+        while time.monotonic() < deadline:
+            time.sleep(3.0)
+            info = _call_conversation_service("GetConversation", {"conversationId": conv_id})
+            run_state = (info.get("state") or {}).get("runState", "")
+            if run_state == "RUN_STATE_RUNNING":
+                saw_running = True
+            if run_state == "RUN_STATE_IDLE" and _transcript_completed_final_turn(conv_id):
+                break
+            # Also check if any child subagent is still running when parent paused awaiting wakeup
+            children = _call_conversation_service(
+                "ListConversations", {"parentConversationId": conv_id, "pageSize": 10}
+            ).get("conversations") or []
+            if any((ch.get("state") or {}).get("runState") == "RUN_STATE_RUNNING" for ch in children):
+                saw_running = True
+                continue
+            if saw_running and run_state == "RUN_STATE_IDLE" and _transcript_completed_final_turn(conv_id):
+                break
+
+        if archive_after:
+            _call_conversation_service(
+                "UpdateConversation",
+                {"conversationId": conv_id, "annotations": {"archived": True}},
+            )
+        existing_map[cid] = conv_id
+        runs_out.parent.mkdir(parents=True, exist_ok=True)
+        runs_out.write_text(json.dumps(existing_map, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    return existing_map
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Stage and grade touchstone agent evals")
     sub = parser.add_subparsers(dest="cmd", required=True)
     sub.add_parser("stage", help="Create isolated fixture repos under evals/.runs/")
+
+    r_p = sub.add_parser("run-top-level", help="Run cases as true top-level conversations via ConversationService")
+    r_p.add_argument("--case", action="append", required=True, help="Case ID to execute (repeatable)")
+    r_p.add_argument("--model", default="pro", help="Model alias or ID for CreateConversation (default: pro)")
+    r_p.add_argument("--timeout", type=int, default=240, help="Max wait seconds per case (default: 240)")
+    r_p.add_argument("--no-archive", action="store_true", help="Do not auto-archive eval conversation after completion")
+    r_p.add_argument("--runs-out", default=str(RUNS_DIR / "top_level_runs.json"), help="Output JSON mapping path")
+
     g_p = sub.add_parser("grade", help="Grade completed subagent runs")
     g_p.add_argument("--runs", required=True, help="JSON mapping case_id -> conversation_id")
     g_p.add_argument("--json", action="store_true", help="Output JSON")
@@ -575,6 +705,33 @@ def main() -> int:
         print(f"Staged {len(manifest)} isolated touchstone cases under {RUNS_DIR}:")
         for cid, info in manifest.items():
             print(f"  - {cid}: {info['dir']}")
+        return 0
+
+    if args.cmd == "run-top-level":
+        runs_out_path = Path(args.runs_out)
+        run_top_level_cases(
+            case_ids=args.case,
+            model=args.model,
+            timeout_sec=args.timeout,
+            archive_after=not args.no_archive,
+            runs_out=runs_out_path,
+        )
+        summary = grade_all(runs_out_path)
+        print(
+            f"=== Top-Level Touchstone Eval: {summary['cases_passed']}/{summary['cases_total']} cases | "
+            f"{summary['checks_passed']}/{summary['checks_total']} checks ({summary['score_pct']}%) ==="
+        )
+        for c in summary["cases"]:
+            status = "PASS" if c["case_passed"] else "PARTIAL/FAIL"
+            t = c["tokens"]
+            print(
+                f"\n[{status}] {c['case_id']} (conv={c['conversation_id'][:8]}..., "
+                f"steps={c['planner_steps']}, tools={c['tool_calls']}, "
+                f"in={t['fresh_input']:,}, out={t['output']:,})"
+            )
+            for chk in c["checks"]:
+                m = "OK" if chk["passed"] else "XX"
+                print(f"    [{m}] {chk['name']}: {chk['detail']}")
         return 0
 
     summary = grade_all(Path(args.runs))

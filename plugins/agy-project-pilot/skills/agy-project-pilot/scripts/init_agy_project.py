@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -181,18 +183,39 @@ def _detect_subshell_path_export() -> str:
     return f'export PATH="{":".join(needed)}:$PATH"' if needed else ""
 
 
+def _probe_venv_status(root: Path) -> tuple[str, str]:
+    """Return ('ok'|'blocked'|'none', venv_prefix_or_warning)."""
+    for venv_name in (".venv", "venv"):
+        vpy = root / venv_name / "bin" / "python"
+        if not (vpy.exists() or vpy.is_symlink()):
+            continue
+        rel = f"{venv_name}/bin/python"
+        if not vpy.exists():
+            return "blocked", f"`{rel}` is a broken symlink — use `python3`, do NOT retry `{venv_name}`."
+        try:
+            proc = subprocess.run([str(vpy), "-V"], cwd=str(root), capture_output=True, text=True, timeout=3)
+            if proc.returncode == 0:
+                return "ok", f"{venv_name}/bin"
+            return "blocked", f"`{rel}` failed/blocked (rc={proc.returncode}) — do NOT retry `{venv_name}`; use host `python3`."
+        except OSError as exc:
+            return "blocked", f"`{rel}` blocked (`{exc.__class__.__name__}`, zsh exit=127) — 0 retries on `{venv_name}`; use host `python3`."
+    return "none", ""
+
+
 def build_agents_md(root: Path) -> str:
     cmds = detect_commands(root)
     dir_lines = "\n".join(list_top_dirs(root))
     path_export = _detect_subshell_path_export()
     path_line = f"- **Subshell PATH setup**: `{path_export}`\n" if path_export else ""
+    venv_state, venv_info = _probe_venv_status(root)
+    venv_line = f"- **Sandbox venv guard**: {venv_info}\n" if venv_state == "blocked" else ""
     return f"""# Project Agent Rules (`{root.name}`)
 
 ## 1. Repository Map
 {dir_lines}
 
 ## 2. Fast Verification Commands (Run Targeted Checks First)
-{path_line}- **Single-file / targeted test**: `{cmds["single_test"]}`
+{path_line}{venv_line}- **Single-file / targeted test**: `{cmds["single_test"]}`
 - **Typecheck & lint**: `{cmds["typecheck_lint"]}`
 - **Full test suite**: `{cmds["full_test"]}`
 - **Install / sync**: `{cmds["install"]}`

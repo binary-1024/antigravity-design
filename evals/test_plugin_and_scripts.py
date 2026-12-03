@@ -431,6 +431,98 @@ def run_all_checks() -> dict[str, Any]:
             f"stale_l3={len(stale_hits)}, active_dep={len(active_dep)} (§{active_dep[0]['section'] if active_dep else '?'}), exempt_dep={len(exempt_dep)}",
         )
 
+    # --- S06: v0.3.0 Second-order 4-question gate, sandbox EPERM zero-retry & >40KB TOC rules ---
+    arch_md = (SKILL_DIR / "references" / "architecture-sync-and-delta-qa.md").read_text(encoding="utf-8")
+    has_4q = all(
+        kw in arch_md
+        for kw in ("计量与熔断耦合", "终态轮询死循环", "标识清洗碰撞", "Fail-Closed")
+    )
+    has_eperm_and_toc_in_core = (
+        ("Operation not permitted" in rules_text)
+        and ("0 retries" in rules_text)
+        and (">40KB" in rules_text)
+    )
+    record(
+        "S06_second_order_and_sandbox_eperm_invariants",
+        "static_quality",
+        has_4q and has_eperm_and_toc_in_core,
+        f"four_questions={has_4q}, core_eperm_and_toc_hooks={has_eperm_and_toc_in_core}",
+    )
+
+    # --- H14: Sandbox .venv EPERM / exit=127 & PermissionError live probe ---
+    with tempfile.TemporaryDirectory(prefix="agy_eval_eperm_") as tmp:
+        p = Path(tmp)
+        (p / "pyproject.toml").write_text("[project]\nname = 'sandbox-svc'\nversion = '0.1.0'\n", encoding="utf-8")
+        vbin = p / ".venv" / "bin"
+        vbin.mkdir(parents=True)
+        vpy = vbin / "python"
+        # Simulate zsh exit=127 Operation not permitted wrapper first
+        vpy.write_text("#!/bin/sh\necho 'zsh:1: operation not permitted: .venv/bin/python' >&2\nexit 127\n", encoding="utf-8")
+        vpy.chmod(0o755)
+        rc_p1, out_p1 = run_py(PREFLIGHT_SCRIPT, "--root", str(p))
+        rc_i1, out_i1 = run_py(INIT_SCRIPT, "--target", str(p), "--dry-run")
+        # Also test non-executable PermissionError (mode 0644)
+        vpy.chmod(0o644)
+        rc_p2, out_p2 = run_py(PREFLIGHT_SCRIPT, "--root", str(p))
+        ok = (
+            rc_p1 == 0
+            and rc_i1 == 0
+            and rc_p2 == 0
+            and "Sandbox EPERM Blocked" in out_p1
+            and "Sandbox venv guard" in out_i1
+            and "Blocked" in out_p2
+        )
+        record(
+            "H14_venv_eperm_and_broken_exec_probe",
+            "script_coverage",
+            ok,
+            "Detected both zsh exit=127 Operation not permitted & OS PermissionError in .venv" if ok else (out_p1 + "\n" + out_p2)[:220],
+        )
+
+    # --- H15: >40KB living design doc Section Line Map detection, --sync-toc & drift guard ---
+    with tempfile.TemporaryDirectory(prefix="agy_eval_bigdoc_") as tmp:
+        p = Path(tmp)
+        (p / "docs" / "design").mkdir(parents=True)
+        big_doc = p / "docs" / "design" / "03-solution-design.md"
+        sec_blocks = ["# 03 核心方案设计\n"]
+        for s_idx in range(1, 9):
+            filler = "\n".join([f"第 {s_idx} 节详细架构说明行 {ln}: 保持契约一致性与边界隔离。" * 2 for ln in range(1, 55)])
+            sec_blocks.append(f"## {s_idx}. 子系统模块 {s_idx}\n{filler}\n")
+        big_doc.write_text("\n".join(sec_blocks), encoding="utf-8")
+        assert big_doc.stat().st_size >= 42_000
+
+        # 1) Missing TOC detected
+        rc1, out1 = run_py(DOC_SCAN_SCRIPT, "--root", str(p), "--json")
+        d1 = json.loads(out1) if rc1 == 0 else {}
+        missing_caught = any(f["kind"] == "missing_large_doc_toc" for f in d1.get("findings", []))
+
+        # 2) --sync-toc generates 0-error TOC and clears findings; second run is idempotent
+        rc2, out2 = run_py(DOC_SCAN_SCRIPT, "--root", str(p), "--sync-toc", "--json")
+        d2 = json.loads(out2) if rc2 == 0 else {}
+        synced_ok = d2.get("summary", {}).get("active_findings") == 0 and d2.get("summary", {}).get("synced_toc_count") == 1
+        rc2b, out2b = run_py(DOC_SCAN_SCRIPT, "--root", str(p), "--sync-toc", "--json")
+        d2b = json.loads(out2b) if rc2b == 0 else {}
+        idempotent_ok = d2b.get("summary", {}).get("synced_toc_count") == 0
+
+        # 3) Injecting 15 lines in §1 without refreshing TOC triggers stale_large_doc_toc
+        mutated = big_doc.read_text(encoding="utf-8").replace(
+            "## 1. 子系统模块 1\n",
+            "## 1. 子系统模块 1\n" + ("新增演进说明行。\n" * 15),
+            1,
+        )
+        big_doc.write_text(mutated, encoding="utf-8")
+        rc3, out3 = run_py(DOC_SCAN_SCRIPT, "--root", str(p), "--json")
+        d3 = json.loads(out3) if rc3 == 0 else {}
+        drift_caught = any(f["kind"] == "stale_large_doc_toc" for f in d3.get("findings", []))
+
+        ok = missing_caught and synced_ok and idempotent_ok and drift_caught
+        record(
+            "H15_large_doc_toc_detect_sync_and_drift_guard",
+            "script_coverage",
+            ok,
+            f"size={big_doc.stat().st_size // 1024}KB, missing={missing_caught}, synced={synced_ok}, idempotent={idempotent_ok}, drift={drift_caught}",
+        )
+
     passed_count = sum(1 for r in results if r["passed"])
     return {
         "total": len(results),
