@@ -3,7 +3,7 @@
 - **适用版本**：`v0.4.0`（演进轨迹：`v0.0.1` 基线 → `v0.0.2` 降噪提效 → `v0.1.0` 实战沉淀 → `v0.2.0` 全仓文档真值对齐 → `v0.3.0` 二阶门禁与顶层评测校准 → `v0.4.0` 大模型与 Agent 第一性原理审计裁剪、单一注入源去重与神经-符号边界校准）
 - **实证数据底座**：
   - 确定性多栈、沙盒 EPERM、神经-符号扫描与本仓自举门禁测试（`24` 项自动化检查，见 [test_plugin_and_scripts.py](../evals/test_plugin_and_scripts.py)）
-  - `7` 道独立 Git 沙箱真机盲测（含 `Case 07` 第 3 桶现役安全需求缺失不误删检验，见 [v0.0.1-baseline.md](../evals/reports/v0.0.1-baseline.md)、[v0.0.2-regression.md](../evals/reports/v0.0.2-regression.md)、[v0.2.0-doc-reconciler.md](../evals/reports/v0.2.0-doc-reconciler.md)、[v0.3.0-field-calibration.md](../evals/reports/v0.3.0-field-calibration.md)）
+  - `7` 道独立 Git 沙箱真机盲测（含 `Case 07` 第 3 桶现役安全需求缺失不误删检验，见 [v0.0.1-baseline.md](../evals/reports/v0.0.1-baseline.md)、[v0.0.2-regression.md](../evals/reports/v0.0.2-regression.md)、[v0.2.0-doc-reconciler.md](../evals/reports/v0.2.0-doc-reconciler.md)、[v0.3.0-field-calibration.md](../evals/reports/v0.3.0-field-calibration.md)、[v0.4.0-first-principles-audit.md](../evals/reports/v0.4.0-first-principles-audit.md)）
   - 48 小时内 `3` 个真实工程项目（`security-guard`、`ds_harness-multi-runtime`、`vul-db-refact`）共 **`101` 份生产会话轨迹**及 `security-guard` `M0->M16` 全仓 `23` 份文档逐行清查实证（见 [v0.1.0-field-upgrade.md](../evals/reports/v0.1.0-field-upgrade.md)）
   - 扩展周期全量 **`207` 段本地会话轨迹**按需读取统计与八大高频问题根因复盘（见 [agentic-coding-empirical-report.md](./agentic-coding-empirical-report.md)）
 

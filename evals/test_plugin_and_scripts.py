@@ -50,7 +50,7 @@ def run_py(script: Path, *args: str) -> tuple[int, str]:
         [sys.executable, str(script), *args],
         capture_output=True,
         text=True,
-        timeout=10,
+        timeout=20,
     )
     return proc.returncode, (proc.stdout + "\n" + proc.stderr).strip()
 

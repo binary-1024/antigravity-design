@@ -145,7 +145,7 @@ def probe_venv_runtime(root: Path) -> tuple[str, str, str]:
                 cwd=str(root),
                 capture_output=True,
                 text=True,
-                timeout=3,
+                timeout=8,
             )
             combined = f"{proc.stdout}\n{proc.stderr}".strip()
             if proc.returncode == 0:
@@ -166,8 +166,14 @@ def probe_venv_runtime(root: Path) -> tuple[str, str, str]:
                 f"[!] Sandbox EPERM Blocked ({kind}): `{rel}` cannot execute ({exc}; zsh reports exit=127 — "
                 "do NOT retry `.venv` wrappers; use sanctioned host `python3` or parent session).",
             )
+        except subprocess.TimeoutExpired:
+            return (
+                "blocked",
+                "",
+                f"[!] Venv Probe Timeout Blocked: `{rel} -V` hung >8s — fall back to host `python3`.",
+            )
         except OSError as exc:
-            return "blocked", "", f"[!] Venv OS Exec Error: `{rel}` failed ({exc}) — fall back to host `python3`."
+            return "blocked", "", f"[!] Venv OS Exec Blocked: `{rel}` failed ({exc}) — fall back to host `python3`."
     return "none", "", ""
 
 

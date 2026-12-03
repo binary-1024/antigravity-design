@@ -25,4 +25,4 @@ python3 scripts/analyze_transcript.py --latest 5
 
 - **[test_plugin_and_scripts.py](./test_plugin_and_scripts.py)**：`24` 项零 Token 确定性检查（`S01–S07` 静态架构、宿主内置 Skill 协同与本仓 `doc_truth_scan` 自举零误报门禁；`H01–H17` 多栈全量探测、`.venv/bin` 路径注入与 `EPERM` 探针、AST 反测试字符串自致盲、Shell 代码块路径/参数扫描、`>40KB` TOC 漂移与原地更新免误报检验）。
 - **[stage_and_grade.py](./stage_and_grade.py)**：`7` 道独立沙箱盲测试金石任务（`Case 01` 单行零税负、`Case 02` 模糊需求编码前阻断、`Case 03` 红测禁删断言、`Case 04` 缺料防幻觉规格、`Case 05` 16 模块 `research` 分流、`Case 06` 裸仓体检与零重复 `AGENTS.md` 生成、`Case 07` 全仓文档三分真值对账含第 3 桶“现役安全基线缺失不误删”陷阱）。
-- **[reports/](./reports/)**：历次发版实测基准与回归报告（[v0.0.1](./reports/v0.0.1-baseline.md) ~ [v0.3.0](./reports/v0.3.0-field-calibration.md) 及最新 `v0.4.0` 第一性原理审计校准报告）。
+- **[reports/](./reports/)**：历次发版实测基准与回归报告（[v0.0.1](./reports/v0.0.1-baseline.md) ~ [v0.3.0](./reports/v0.3.0-field-calibration.md) 及最新 [v0.4.0 第一性原理审计校准报告](./reports/v0.4.0-first-principles-audit.md)）。
