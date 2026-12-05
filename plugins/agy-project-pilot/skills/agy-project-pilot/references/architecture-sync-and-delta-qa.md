@@ -33,7 +33,7 @@ docs/
 
 ## 2. Six-Step Root-Cause & Pre-Commitment Counterfactual Protocol
 
-To defeat autoregressive confirmation bias and narrow point-fixes, evaluate systemic fixes **before** locking in multi-file code:
+To prevent narrow tunnel-vision point-fixes, evaluate systemic fixes **before** locking in multi-file code:
 
 1. **问题陈述（Problem）**：精确描述失效现象与 `file:line` / 复现输出。
 2. **触发上下文（Context）**：说明目标链路与触发输入边界。

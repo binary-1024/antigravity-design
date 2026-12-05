@@ -13,7 +13,7 @@ description: >-
 
 # Agent Data Contracts & Benchmark Guard (`agent-data-and-bench-guard`)
 
-Eliminate silent observation corruption, closure hallucination, fence-escape injection, benchmark answer leakage, stack-frame redaction damage, and unversioned symlink data loss across Agent data planes and evaluation suites.
+Prevent YAML/JSONL schema drift, silent code/log truncation (missing omission markers that make cut files look complete), inner code-fence escapes, benchmark answer leakage, stack-frame redaction damage, and symlink data loss across Agent datasets and evaluation suites. *(For general Code-to-Spec living architecture doc drift, use sibling skill [doc-truth-reconciler](../doc-truth-reconciler/SKILL.md).)*
 
 ---
 
@@ -29,12 +29,13 @@ Run [agent_data_bench_scan.py](./scripts/agent_data_bench_scan.py) to separate *
 # Full scan (auto-detects contracts, slicers, shell/python writers, data dirs, and benchmarks):
 python3 ~/.gemini/config/plugins/agy-project-pilot/skills/agent-data-and-bench-guard/scripts/agent_data_bench_scan.py --root .
 
-# Structured JSON or strict CI gate (hard_errors only):
+# Structured JSON, custom dir names, or strict CI gate (hard_errors only):
 python3 ~/.gemini/config/plugins/agy-project-pilot/skills/agent-data-and-bench-guard/scripts/agent_data_bench_scan.py --root . --json
+python3 ~/.gemini/config/plugins/agy-project-pilot/skills/agent-data-and-bench-guard/scripts/agent_data_bench_scan.py --root . --mode auto --bench-dirs "<dir1,dir2>" --data-dirs "<dir3>"
 python3 ~/.gemini/config/plugins/agy-project-pilot/skills/agent-data-and-bench-guard/scripts/agent_data_bench_scan.py --root . --errors-only
 ```
 
-### Epistemic Split: `hard_errors` vs `advisories`
+### Finding Tiers: `hard_errors` vs `advisories`
 - **Deterministic `hard_errors` (`tier: "error"` — MUST reach `0`)**:
   - `unclosed_frontmatter` & `oversized_frontmatter`: Markdown YAML Frontmatter missing closing `---` or exceeding `80` lines.
   - `yaml_backslash_wrap`, `yaml_unquoted_bool_trap`, `yaml_unquoted_colon_trap` & `yaml_unquoted_scalar_trap`: Line-wrapped YAML scalars (`\`), bare `yes/no/on/off`, unquoted mid-value `: ` / `#`, leading-zero octals (`0123`), or float-mangled version strings (`1.10`) outside block scalars (`|`/`>`).
@@ -52,7 +53,7 @@ python3 ~/.gemini/config/plugins/agy-project-pilot/skills/agent-data-and-bench-g
 
 ---
 
-## Layer 2: The 6+1 Engineering Laws (Plain-Language Rules)
+## Layer 2: Core Engineering Rules (1–6 & 3b)
 
 ### 1. Dual-Layer Data Contract (JSONL for Machines + Frontmatter `.md` for Agents)
 - **Pitfall**: Pure `.md` tables silently drift in types/nulls; pure `.json`/`.jsonl` escapes multi-line code/logs as `\n`, breaking line-based `read_file(StartLine, EndLine)` and `grep -n`.
@@ -68,7 +69,7 @@ python3 ~/.gemini/config/plugins/agy-project-pilot/skills/agent-data-and-bench-g
   - **Diffs & Logs**: Rank **`production src > build/headers > tests/docs`** with `±5` hunk context + enclosing function signature; skip pre-error `stdout` and preserve tail crash/sanitizer/compiler frames.
   - **Omission, Caps & Envelope Sync (`Law 3b`)**: Keep single-case `.md` views **`<= 36 KB`** and lines **`<= 2,000` chars**; append `... [N lines omitted -> see <path>] ...` whenever anything is cut; set outer wrapper `start_line`/`end_line` to the **actual returned lines**, never the unclamped request.
 
-### 4. Dynamic Code Fences (`max(3, k+1)`) & Binary / Hexdump Noise Guard
+### 4. Dynamic Code Fences (`max(3, k + 1)`) & Binary / Hexdump Noise Guard
 - **Pitfall**: Hardcoded ```` ``` ```` breaks when raw text contains ```` ``` ````; raw binary `.decode(errors="replace")` or multi-KB Base64/Hexdumps waste ~1 token per 2 chars.
 - **Standard**: Scan longest backtick run $k$ and wrap with **`"`" * max(3, k + 1)`** (or 128-bit Nonce XML tags in prompts); check first `64` bytes + printable ratio before decoding, and replace binary payloads or large Hexdump/Base64 dumps with a 64-byte header summary + `{path, sha256}` pointer.
 

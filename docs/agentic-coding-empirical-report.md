@@ -14,12 +14,12 @@
 >   - 问题六：多智能体并发踩踏、工作区误杀与长会话压缩失忆（Multi-Agent & State Hazards） (`L202-L219`)
 >   - 问题七：前端“AI 模板味”与 Demo 级交互返工（AI-Template UI Slop & Scale Blindness） (`L220-L238`)
 >   - 问题八：规模悬崖、Prefix KV-Cache 自毁与次生副作用盲区（Scale Cliffs & 2nd-Order Side Effects） (`L239-L258`)
-> - 3. 方法论提炼与 `antigravity-design`（`v0.3.0`）下一步演进建议 (`L259-L289`)
+> - 3. 方法论提炼与 `antigravity-design`（`v0.3.0`）下一步演进建议 (`L259-L292`)
 >   - 3.1 实战验证的五条 Agentic Engineering 核心铁律 (`L261-L270`)
->   - 3.2 基于最新日志缺口的 4 项可落地优化建议（面向 `antigravity-design` `v0.3.0`） (`L271-L289`)
+>   - 3.2 基于当期日志缺口的 4 项优化建议（均已于 `v0.3.0–v0.5.0` 落地闭环） (`L271-L292`)
 <!-- agy-toc:end -->
 
-> **实证基线范围 `[跨仓实证 / Cross-Repo]`**：`2026-11-28` 至 `2026-12-03`（约 `5` 天高密度研发周期，正文所涉 `security-guard` 等外部业务仓源码路径与指标均锁定该时点跨仓真值）  
+> **实证基线范围 `[跨仓实证 / Cross-Repo]`**（历史研究基线快照）：`2026-11-28` 至 `2026-12-03`（锁定 `v0.0.1 → v0.2.0` 阶段 `194` 段真实会话与 `security-guard` 等外部业务仓时点真值；后续 `v0.3.0 → v0.5.0` 三技能演进与全盲评测请见 [methodology-and-design-rationale.md](./methodology-and-design-rationale.md) 与 [version-evolution-benchmarks.md](./version-evolution-benchmarks.md)）  
 > **核验数据源**：
 > 1. **主力业务仓 ``security-guard`` (`docs/STATUS.md`)**：`37` 次 Git 提交（`41e7fa0` → `0fd4538`，净跨度 `86.6` 小时），构建 `65` 个 Python 核心模块（`56,198` 净 LoC）、`26` 个前端源码文件（`14,813` 净 LoC）、`53` 个前后端测试文件（`42,805` 净 LoC）与 `86` 个密封靶标 + `12` 例 `Canary` 金丝雀集；
 > 2. **元工程方法论插件仓 [`antigravity-design`](../README.md)**（全局插件 `agy-project-pilot` 与 `doc-truth-reconciler`）：`10` 次 Git 提交、跨越 `v0.0.1 → v0.0.2 → v0.1.0 → v0.2.0` 四个正式版本，含 `18` 项确定性静态测试与 `Case 01`–`Case 07` 独立沙箱真机盲测；
@@ -82,8 +82,8 @@ flowchart LR
    - **增量 Git Diff 门禁盲区**：传统 `git diff` 同步检查只能验证“改 `src/` 时改过 `docs/`”，无法识别“只改了文档末尾、前文旧条款已失效”，更管不到未触碰的 `L3` 评估复盘报告；
    - **缺乏分层加载意识**：把动态待办队列和操作手册塞进每轮必读的根 `AGENTS.md`，稀释了核心红线的注意力权重。
 4. **通用机制解法**  
-   - **微内核预算制与三级渐进披露（`D1`）**：全局 [`rules/AGENTS.md`](../plugins/agy-project-pilot/rules/AGENTS.md#L1-L21) 严锁 `<= 2,500 B`；项目根 ``AGENTS.md`:1-29` 严锁 `~4 KB`；动态里程碑剥离至 ``docs/STATUS.md`:1-37`；细则下沉至按需激活的 Skill 与带 `ONLY when` 二次门禁的 `references/*.md`。
-   - **正文原地覆写铁律 + 三分真值裁决 + 零依赖扫描器（`D11` / `v0.2.0`）**：发布独立技能 [`doc-truth-reconciler`](../plugins/agy-project-pilot/skills/doc-truth-reconciler/SKILL.md) 与 `1,368` 行扫描器 [`doc_truth_scan.py`](../plugins/agy-project-pilot/skills/doc-truth-reconciler/scripts/doc_truth_scan.py#L368-L596)，秒级扫描 `L1..L5` 五层文档的幽灵符号、死路径、`L3` 提交代数滞后、废弃词残留与 `git blame` 同文追加断层；强制执行**原地覆写过期正文**、未实装规划挂牌 **`[设计预留 / 待实装]`**、单点历史战报迁入 `docs/design/archive/`。
+   - **微内核预算制与三级渐进披露（`D1`）**：全局 [`rules/AGENTS.md`](../plugins/agy-project-pilot/rules/AGENTS.md#L1-L22) 严锁 `<= 2,500 B`；项目根 ``AGENTS.md`:1-29` 严锁精简体积；动态里程碑剥离至 ``docs/STATUS.md`:1-37`；细则下沉至按需激活的 Skill 与带 `ONLY when` 二次门禁的 `references/*.md`。
+   - **正文原地覆写铁律 + 三分真值裁决 + 零依赖扫描器（`D11` / `v0.2.0`）**：发布独立技能 [`doc-truth-reconciler`](../plugins/agy-project-pilot/skills/doc-truth-reconciler/SKILL.md) 与零依赖扫描器 [`doc_truth_scan.py`](../plugins/agy-project-pilot/skills/doc-truth-reconciler/scripts/doc_truth_scan.py)（当期 `1,368` 行，后续演进见设计档案），秒级扫描 `L1..L5` 五层文档的幽灵符号、死路径、`L3` 提交代数滞后、废弃词残留与 `git blame` 同文追加断层；强制执行**原地覆写过期正文**、未实装规划挂牌 **`[设计预留 / 待实装]`**、单点历史战报迁入 `docs/design/archive/`。
    - **代码↔契约双向 AST 硬锁**：`tests/qa/test_design_code_sync.py:38-334` 自动提取全仓 `StrEnum`、`SG-*` 错误码、插件注册表与工具集名称，与文档表格及禁用旧词正则逐一硬断言。
 5. **实测效果对比**  
    - `antigravity-design` 插件总资产从 `48,348 B` 增长至 `130,649 B`（**`+170.2%`**），常驻 `rules/AGENTS.md` 始终保持 **`2,461 B`**（占宿主预算 `<3.5%`）；
@@ -102,7 +102,7 @@ flowchart LR
 3. **底层根因剖析**  
    早期提示词使用了定性形容词（如“复杂任务先预检”、“调研委派子代理”），缺少**可计算的定量分界线**与明确的 **`Do NOT activate` 负向门禁**，导致高遵从度旗舰模型倾向于“宁可多做全套动作也不漏步骤”。
 4. **通用机制解法**  
-   在 `v0.0.2`（`ef0ea41`）重构并沉淀至常驻定量分流规则 [`Right-Size Execution`](../plugins/agy-project-pilot/rules/AGENTS.md#L3-L9)（`D3` + `D4` + `D7`）：
+   在 `v0.0.2`（`ef0ea41`）重构并沉淀至常驻定量分流规则 [`Right-Size Execution`](../plugins/agy-project-pilot/rules/AGENTS.md#L3-L8)（`D3` + `D4` + `D7`）：
    - **微改直通（`1–2` 文件明确需求）**：零脚本、零子代理，直接 `read -> edit -> 单文件快测`；
    - **模糊高影响需求门禁**：仅直读受影响文件，提出 **`1` 个带 `(Recommended)` 的阻塞性问题 + 精简 Done Contract**，用户确认前**严禁运行预检/初始化脚本**；
    - **短规格 vs 重型锁源管线分界**：仅当输入 **`>= 3` 个源文件或目标 `>= 3,000` 字** 时启用 `facts.md` 四阶段管线；短规格直写并强制 `file:line` 锚定 + 未知项标 `TODO(confirm)` / `【待补】`；
@@ -174,7 +174,7 @@ flowchart LR
 3. **底层根因剖析**  
    Antigravity 每次 `run_command` 均派生全新的**非登录 `zsh` 子进程**（默认 `PATH` 不加载 `~/.zshrc`，缺失 `/opt/homebrew/bin` 与 `~/.local/bin`），且 `180` 个新建子代理无法继承父会话的排错记忆；macOS 系统默认 `/usr/bin/python3` 为 `3.9`（禁止 f-string 表达式内含 `\"` 反斜杠）。
 4. **通用机制解法**  
-   - **自动探测注入子 Shell `PATH`（`D10`）**：[`preflight_check.py`](../plugins/agy-project-pilot/skills/agy-project-pilot/scripts/preflight_check.py#L196-L226) 与 [`init_agy_project.py`](../plugins/agy-project-pilot/skills/agy-project-pilot/scripts/init_agy_project.py#L184-L209) 自动对比基础 `PATH` 扫描 `rg/uv/node/pnpm/go/cargo`，将精确 `export PATH="..."` 固化进项目 `AGENTS.md`；
+   - **自动探测注入子 Shell `PATH`（`D10`）**：[`preflight_check.py`](../plugins/agy-project-pilot/skills/agy-project-pilot/scripts/preflight_check.py#L303-L342) 与 [`init_agy_project.py`](../plugins/agy-project-pilot/skills/agy-project-pilot/scripts/init_agy_project.py#L178-L182) 自动对比基础 `PATH` 扫描 `rg/uv/node/pnpm/go/cargo`，将精确 `export PATH="..."` 固化进项目 `AGENTS.md`；
    - **强制 Heredoc 与精确脚本路径**：常驻规则硬性规定多行内联 Python 必须写 `python3 - <<'PY'` heredoc；`SKILL.md` 写死 `~/.gemini/config/plugins/.../scripts/` 绝对路径；
    - **响应式唤醒与端口实锤（`D4`）**：用 `NotificationTimeoutSeconds` 替代 `manage_task` 轮询；`IsDaemon: true` 启动后必先验证端口与 HTTP `200`，再委派 `browser(Model: "flash")` 实锤渲染。
 5. **实测效果对比**  
@@ -268,9 +268,12 @@ xychart-beta
 
 ---
 
-### 3.2 基于最新日志缺口的 4 项可落地优化建议（面向 `antigravity-design` `v0.3.0`）
+### 3.2 基于当期日志缺口的 4 项优化建议（均已于 `v0.3.0–v0.5.0` 落地闭环）
 
-尽管 `v0.2.0` 已消除了绝大部分早期痛点，但本次对 `Post-v0.2.0` 最新会话的定量扫描仍捕捉到 **4 个尚未完全闭环的真实摩擦点**，建议作为下一版插件迭代目标：
+> [!NOTE]
+> **闭环状态说明**：本节保留 `v0.2.0` 复盘时识别出的 4 个真实痛点作为演进溯源记录；这 4 项建议现**已在 `v0.3.0`～`v0.5.0`（对应设计点 `D12`、`D13`、`D14`）中 100% 实装闭环**，详见 [methodology-and-design-rationale.md](./methodology-and-design-rationale.md)。
+
+尽管 `v0.2.0` 已消除了绝大部分早期痛点，但当期对 `Post-v0.2.0` 会话的定量扫描捕捉到 **4 个残余摩擦点**（现已全部闭环）：
 
 > [!TIP]
 > 以下 4 项建议均直接对应本次 `194` 段轨迹中实测出现的残余高频损耗，具备明确的数据收益预期：

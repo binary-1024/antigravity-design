@@ -1,4 +1,6 @@
-# Google Antigravity 高效使用实战手册：深度分析与总结文档
+# Google Antigravity 社区实战文章读书笔记（历史归档）
+
+> **归档声明 `[历史参考资料 / 外部实战笔记归档 · External Repo / Historical]`**：本文为早期外部社区文章（`@GeekCatX`）的读书摘要归档，**不属于**本仓库现行插件规范（例如文中用 `/swarm` 做只读排查、每次纠偏直接写死规则等做法已被本仓更严谨的分层机制取代）。当前 `agy-project-pilot`（`v0.5.0`）的现行架构、规则与多智能体分工请以 [README.md](../../README.md)、[AGENTS.md](../../plugins/agy-project-pilot/rules/AGENTS.md) 及 [methodology-and-design-rationale.md](../methodology-and-design-rationale.md) 为准。
 
 > **来源信息**
 > - **原文标题**：《别再把 Google Antigravity 当编辑器了：保姆级实战手册（附全套命令与提示词）》
@@ -335,5 +337,3 @@ verifier 使用和 worker 不同的模型复核。所有问题汇总到 05-revie
 5. **多 Agent 四工种（`/boost`、`/swarm`、`/teamwork`、子代理）+ `/run-workflow` 对比图**（Part 4）
 6. **3 条外部视频出片通道对比表**（Part 5）
 7. **8 个高频报错与排查速查图**（高频踩坑速查）
-
-如需将上述 7 张图表中的完整表格参数、报错条目与价格对比一并提取并补全进本总结文档，只需把网页配套的 `_files` 文件夹复制到 `data/` 目录后告知我即可。

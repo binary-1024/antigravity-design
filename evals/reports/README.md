@@ -1,0 +1,16 @@
+# 版本评测报告归档目录（`evals/reports/`）
+
+本目录按版本归档 `agy-project-pilot` 从 `v0.0.1` 到 `v0.5.0` 的实测基准与回归报告。跨全版本的统一指标横向对比总表见 [version-evolution-benchmarks.md](../../docs/version-evolution-benchmarks.md)。
+
+| 版本节点 | 对应报告 / 记录位置 | 核心里程碑与评测口径 |
+| :---: | :--- | :--- |
+| **`v0.5.0`（最新现行）** | [v0.5.0-data-and-bench-guard.md](./v0.5.0-data-and-bench-guard.md) | 新增第 3 技能 `agent-data-and-bench-guard`、30 项静态与干净样本零误报对照（`100%`）、8 题中性目录（`ws_01`～`ws_08`）顶层独立会话全盲满分（`36/36`） |
+| `v0.4.1`（历史归档） | 收录于 [version-evolution-benchmarks.md](../../docs/version-evolution-benchmarks.md) | 移除隐藏目录干扰、全量 7 题同批次顶层独立会话校准（`29/29`） |
+| `v0.4.0`（历史归档） | [v0.4.0-first-principles-audit.md](./v0.4.0-first-principles-audit.md) | 规则去重瘦身、消除项目 `AGENTS.md` 双重拷贝、区分脚本硬错误与阅读提醒（`24/24`） |
+| `v0.3.0`（历史归档） | [v0.3.0-field-calibration.md](./v0.3.0-field-calibration.md) | 提交前副作用检查、沙盒 `.venv` 执行权限探针、`>40KB` 文档目录同步与顶层会话评测闭环 |
+| `v0.2.0`（历史归档） | [v0.2.0-doc-reconciler.md](./v0.2.0-doc-reconciler.md) | 新增第 2 技能 `doc-truth-reconciler`、5 层文档扫描器与三分裁决规则 |
+| `v0.1.0`（历史归档） | [v0.1.0-field-upgrade.md](./v0.1.0-field-upgrade.md) | 101 段真实生产会话复盘：子进程 `PATH` 自动注入、五阶段设计模板与前端 UI 规范 |
+| `v0.0.2`（历史归档） | [v0.0.2-regression.md](./v0.0.2-regression.md) | 定量分流阈值校准、澄清阶段禁止提前跑初始化脚本、补齐多语言栈探测 |
+| `v0.0.1`（历史归档） | [v0.0.1-baseline.md](./v0.0.1-baseline.md) | 初版单技能基线与首批 6 题沙箱盲测摸底（`18/22`） |
+
+> **阅读提示**：`v0.0.1`～`v0.4.0` 报告均为对应发版时点的历史冻结快照，文中提及的早期题数、旧版运行目录或已退役手册仅作演进对照，请以最新的 [v0.5.0 报告](./v0.5.0-data-and-bench-guard.md) 与 [README.md](../../README.md) 为准。

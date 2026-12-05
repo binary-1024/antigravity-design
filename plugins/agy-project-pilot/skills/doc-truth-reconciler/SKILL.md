@@ -2,7 +2,7 @@
 name: doc-truth-reconciler
 description: >-
   Full-repository code-to-documentation truth reconciliation and garbage collection
-  (全仓文档账实核对、清理过期文档/废弃方法论、里程碑封板文档体检、规划前防投毒清查).
+  (全仓文档账实核对、清理过期文档/废弃方法论、里程碑封板文档体检、规划前过期文档清查).
   Activate ONLY when reconciling stale docs against codebase ground truth, purging
   append-only contradictions or abandoned paradigms, auditing `L3` evaluation /
   roadmap / `STATUS.md` drift before next-step planning, closing out a milestone,
@@ -13,7 +13,7 @@ description: >-
 
 # Documentation Truth Reconciler & GC (`doc-truth-reconciler`)
 
-Eliminate **POMDP belief-state poisoning** across all 5 documentation layers (`L1` entry/subdir rules, `L2` design specs, `L3` evaluation/roadmap/status summaries, `L4` subdir READMEs & config templates, `L5` skill docs) while strictly respecting the **Neuro-Symbolic Boundary**: Python computes exact syntactic/git facts, and the Agent performs semantic 3-way triage.
+Eliminate **stale-doc context drift** across all 5 documentation layers (`L1` entry/subdir rules, `L2` design specs, `L3` evaluation/roadmap/status summaries, `L4` subdir READMEs & config templates, `L5` skill docs) with a strict **Static-vs-Semantic Split**: Python computes exact AST/Git facts, and the Agent performs semantic 3-way triage. *(For Agent dataset contracts, code/log slicers, or blind benchmarks, use sibling skill [agent-data-and-bench-guard](../agent-data-and-bench-guard/SKILL.md).)*
 
 ---
 
@@ -35,7 +35,7 @@ Run [doc_truth_scan.py](./scripts/doc_truth_scan.py) before reading docs manuall
    python3 ~/.gemini/config/plugins/agy-project-pilot/skills/doc-truth-reconciler/scripts/doc_truth_scan.py --root . --sync-toc
    ```
 
-### Epistemic Split: `hard_errors` vs `advisories` (Never Make Dummy Edits!)
+### Finding Tiers: `hard_errors` vs `advisories` (Never Make Dummy Edits!)
 `doc_truth_scan.py` separates findings into two distinct tiers:
 - **Deterministic `hard_errors` (`tier: "error"` — MUST reach `0`)**:
   - `dead_path` & `line_anchor_oob`: Broken Markdown links, missing local module/script paths (including fenced shell commands), or out-of-bounds `#Lxx` anchors.

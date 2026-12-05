@@ -12,7 +12,7 @@ description: >-
 
 # Antigravity Project Pilot (`agy-project-pilot`)
 
-Core routing, counterfactual safety checks, sandbox boundaries, and living-doc hygiene are already active in global `rules/AGENTS.md`. This skill provides **only the incremental scripts and specialized workflow SOPs** that should never sit in always-on context.
+Core routing, pre-commit side-effect checks, sandbox boundaries, and living-doc hygiene are already active in global `rules/AGENTS.md`. This skill provides **only the incremental scripts and specialized workflow SOPs** that should never sit in always-on context.
 
 ---
 
@@ -30,12 +30,12 @@ Run these zero-dependency scripts **ONLY** when explicitly auditing/bootstrappin
    ```
 2. **Scaffold lean, project-specific `AGENTS.md` & optional suites** ([init_agy_project.py](./scripts/init_agy_project.py) — writes **only** repo-specific map, `.venv`-aware fast test commands, and subshell `PATH` without duplicating global `rules/AGENTS.md`):
    ```bash
-   # Preview first (non-destructive):
+   # Preview first (non-destructive; pass `--force` only when intentionally overwriting an existing AGENTS.md):
    python3 ~/.gemini/config/plugins/agy-project-pilot/skills/agy-project-pilot/scripts/init_agy_project.py --target . --dry-run
    # Add `--with-design-suite` for 0-to-1 systems (`docs/design/01..05-*.md` + `docs/STATUS.md`)
    # Add `--with-spec-dir <topic>` for large (3+ source / 3,000+ word) fact-locked RFCs (`docs/spec-<topic>/`)
    ```
-   When legacy `.cursorrules` or `CLAUDE.md` exist in the repo, fold their **project-specific** build/test/architecture conventions into the generated `AGENTS.md` (`< 4 KB`, plain Markdown, zero YAML frontmatter).
+   When legacy `.cursorrules` or `CLAUDE.md` exist in the repo, fold their **project-specific** build/test/architecture conventions into the generated `AGENTS.md` (`<= 2.5 KB`, plain Markdown, zero YAML frontmatter).
 
 ---
 
@@ -43,7 +43,7 @@ Run these zero-dependency scripts **ONLY** when explicitly auditing/bootstrappin
 
 Load at most the single runbook matching the active task (for Antigravity product/CLI docs use built-in `antigravity-guide`; for customization precedence use built-in `agy-customizations`; for full-repo doc GC use sibling skill [doc-truth-reconciler](../doc-truth-reconciler/SKILL.md); for Agent case/data contracts, slice/log wrappers, or blind benchmarks use sibling skill [agent-data-and-bench-guard](../agent-data-and-bench-guard/SKILL.md)):
 
-- **Read [5-Stage Architecture Sync & Delta QA](./references/architecture-sync-and-delta-qa.md) ONLY when** kicking off a 0-to-1 multi-stage system (`docs/design/01..05`), recording systemic root-cause & counterfactual ADRs, or running a post-feature differential review.
+- **Read [5-Stage Architecture Sync & Delta QA](./references/architecture-sync-and-delta-qa.md) ONLY when** kicking off a 0-to-1 multi-stage system (`docs/design/01..05`), recording systemic root-cause & pre-commit risk ADRs, or running a post-feature differential review.
 - **Read [Product UI & Visualization Craft](./references/ui-and-visual-craft.md) ONLY when** designing frontend pages, high-cardinality/deep-graph visualizations, interactive HTML widgets, or Figma layouts.
 - **Read [Swarm & Subagents Playbook](./references/swarm-and-subagents-playbook.md) ONLY when** choosing between `research` / `self(share)` / `/swarm` or slicing disjoint file ownership before parallel execution.
 - **Read [Project Memory & Fact-Locked Specs](./references/project-memory-and-rules.md) ONLY when** curating repo-specific `AGENTS.md` boundaries or running the 4-stage `02-notes/facts.md` anti-hallucination pipeline on 3+ source files / 3,000+ words.
