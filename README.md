@@ -10,14 +10,14 @@
 antigravity-design/
 ├── VERSION                                  # 当前语义化版本号（与 plugin.json 同步）
 ├── docs/
-│   ├── methodology-and-design-rationale.md  # 十四大设计点与第一性原理收敛方法论全景档案
-│   ├── version-evolution-benchmarks.md      # v0.0.1 -> v0.4.1 历次迭代前后效果全量量化对比总账
+│   ├── methodology-and-design-rationale.md  # 十五大设计点与第一性原理收敛方法论全景档案
+│   ├── version-evolution-benchmarks.md      # v0.0.1 -> v0.5.0 历次迭代前后效果全量量化对比总账
 │   └── agentic-coding-empirical-report.md   # 194 段跨仓真实会话根因剖析与治理实证报告
 ├── evals/
 │   ├── README.md                            # 评测套件运行指南
-│   ├── test_plugin_and_scripts.py           # 24 项零 Token 确定性静态、多栈、神经-符号边界与本仓自举回归测试
-│   ├── stage_and_grade.py                   # 7 道独立 Git 沙箱真机盲测（含顶层 ConversationService 运行器）与判分器
-│   └── reports/                             # 历次发版实测基准与回归报告（v0.0.1 ~ v0.4.0）
+│   ├── test_plugin_and_scripts.py           # 30 项零 Token 确定性静态、多栈、零误报对照、数据/盲测守卫与本仓自举回归测试
+│   ├── stage_and_grade.py                   # 8 道盲测命名（ws_01..ws_08）真机沙箱评测（含顶层运行器与双向反陷阱判分）
+│   └── reports/                             # 历次发版实测基准与回归报告（v0.0.1 ~ v0.5.0）
 ├── Google-Antigravity-高效使用实战总结.md     # @GeekCatX 实战手册结构化分析总结
 ├── plugins/
 │   └── agy-project-pilot/                   # 全局插件唯一源码真源（Single Source of Truth）
@@ -30,9 +30,12 @@ antigravity-design/
 │           │   ├── SKILL.md                 # 纯增量 SOP 入口（不复述常驻规则）
 │           │   ├── references/              # 4 篇高信噪比按需手册（剔除零触发静态百科与宿主内置 Skill 冲突项）
 │           │   └── scripts/                 # preflight_check.py / init_agy_project.py（全栈多语言 + .venv 透传 + 零双重注入）
-│           └── doc-truth-reconciler/        # 专职姊妹技能：全仓 5 层文档神经-符号对账、三分真值裁决与 >40KB 行号索引对齐
+│           ├── doc-truth-reconciler/        # 专职姊妹技能：全仓 5 层文档神经-符号对账、三分真值裁决与 >40KB 行号索引对齐
+│           │   ├── SKILL.md
+│           │   └── scripts/                 # doc_truth_scan.py（区分确定性 hard_errors 与语义 advisories，AST 反测试自致盲）
+│           └── agent-data-and-bench-guard/  # 专职姊妹技能：Agent 案件/证据契约、切片防致幻信封、盲测防泄题与软链防毁守卫
 │               ├── SKILL.md
-│               └── scripts/                 # doc_truth_scan.py（区分确定性 hard_errors 与语义 advisories，AST 反测试自致盲）
+│               └── scripts/                 # agent_data_bench_scan.py（零依赖 6+1 定律扫描：hard_errors vs advisories）
 ├── scripts/
 │   ├── setup-hooks.sh                       # 启用 .githooks 并立即同步到全局目录
 │   ├── sync-global.sh                       # 从 Git HEAD 快照原子化同步至 ~/.gemini/config/plugins/
@@ -52,10 +55,11 @@ antigravity-design/
    - 同步脚本仅写入 `~/.gemini/config/plugins/agy-project-pilot`。
    - 对所有使用 Google Antigravity（桌面 App、IDE、`agy` CLI）开发的项目**全局自动生效**；绝不写入 `~/.claude`、`~/.cursor`、`~/.codex` 或 `~/.agents`。
 2. **第一性原理分层与单一注入源（稳准省额度）**
-   - **第一层（100% 常驻微内核）**：`rules/AGENTS.md`（`2,490 B <= 2.5 KB`，零 frontmatter）仅保留对冲模型固有偏置的高频门禁（微改零多余编译折腾、模糊需求编码前阻断、禁删测试断言、编码前反事实三轴自检、沙盒 `EPERM` 零重试、大文档 `L1-L50` 行号切片与正文原地覆写），绝不复读宿主系统提示词。
-   - **第二层（双专职 Skill 纯增量披露）**：
+   - **第一层（100% 常驻微内核）**：`rules/AGENTS.md`（`2,454 B <= 2.5 KB`，零 frontmatter）仅保留对冲模型固有偏置的高频门禁（微改零多余编译折腾、模糊需求编码前阻断、禁删测试断言、编码前反事实三轴自检、沙盒 `EPERM` 零重试、大文档 `L1-L50` 行号切片与正文原地覆写），绝不复读宿主系统提示词。
+   - **第二层（三专职 Skill 纯增量披露）**：
      - `agy-project-pilot`：生成**仅含项目专属物理事实**的根 `AGENTS.md`（消除全局规则双重注入），并按需挂载五阶段架构治理、兼容内置 `generative_ui` 深浅色语义变量的 UI 手册、并行分片准则与长文档 `facts.md` 锁源流水线；
-     - `doc-truth-reconciler`：由 `doc_truth_scan.py` 基于 AST 与代码块分析输出确定性 `hard_errors` 与阅读导航 `advisories`（不逼模型乱改稳定章节刷 `git blame`），再由模型执行「已废弃原地覆写 / 待实装打标 / 疑似代码缺失提请拍板」三分裁决。
+     - `doc-truth-reconciler`：由 `doc_truth_scan.py` 基于 AST 与代码块分析输出确定性 `hard_errors` 与阅读导航 `advisories`（不逼模型乱改稳定章节刷 `git blame`），再由模型执行「已废弃原地覆写 / 待实装打标 / 疑似代码缺失提请拍板」三分裁决；
+     - `agent-data-and-bench-guard`：面向 Agent 观测面、案件契约文档与盲测基准集，由 `agent_data_bench_scan.py` 零依赖拦截 Frontmatter 超预算与 YAML 布尔陷阱、JSONL↔Frontmatter 失步、代码/日志静默截断与信封行号失步、反引号围栏逃逸、盲测答案后缀/溯源文件泄题及跨盘软链误删风险。
 3. **草稿安全隔离**
    - `sync-global.sh` 严格从 `git archive HEAD` 提取快照；未提交草稿不会污染本机正在运行的其他项目。
 
@@ -64,10 +68,10 @@ antigravity-design/
 ## 3. 日常迭代与版本升级工作流
 
 ### 场景 A：修改完善并发布新版本（推荐）
-编辑 `plugins/agy-project-pilot/` 并通过 `python3 evals/test_plugin_and_scripts.py`（含本仓 `doc_truth_scan` 自举门禁）验证后，运行一键发版脚本：
+编辑仓库文件后直接运行一键发版脚本（自动执行 `evals/test_plugin_and_scripts.py` 全量门禁、原子提交全仓变更、打 Tag 并同步全局插件）：
 
 ```bash
-./scripts/release.sh 0.4.0 "第一性原理减脂提纯：去重宿主/跨层冗余、消除项目 AGENTS.md 双重注入、校准 doc_truth_scan 神经-符号边界"
+./scripts/release.sh 0.5.0 "新增面向 Agent 的数据契约与盲测防泄题技能、零误报对照测试与 8 题全盲真机评测"
 ```
 
 ### 场景 B：普通提交或版本回滚

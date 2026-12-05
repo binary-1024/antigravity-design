@@ -57,9 +57,14 @@ IGNORE_DIRS = {
     "coverage",
     ".runs",
     "_runs",
+    ".run_ledgers",
+    ".field_trial_runs",
+    ".eval_runs",
     ".idea",
     ".vscode",
 }
+
+BENCH_THIRD_PARTY_PARENTS = {"benchmarks", "vulhub_benchmarks", "field_trials"}
 
 CODE_EXTENSIONS = {
     ".py",
@@ -391,8 +396,10 @@ def run_git(cwd: Path, *args: str, timeout: int = 8) -> tuple[int, str]:
 
 
 def should_ignore(rel_parts: tuple[str, ...]) -> bool:
-    for part in rel_parts[:-1]:
+    for idx, part in enumerate(rel_parts[:-1]):
         if part in IGNORE_DIRS:
+            return True
+        if part == "targets" and idx > 0 and rel_parts[idx - 1] in BENCH_THIRD_PARTY_PARENTS:
             return True
         if part.startswith(".") and part not in {".agents", ".github"}:
             return True
@@ -637,6 +644,7 @@ def parse_markdown_sections(lines: list[str]) -> tuple[list[DocSection], set[int
     fenced_blocks: list[FencedBlock] = []
     in_fence = False
     fence_marker = ""
+    fence_len = 0
     fence_lang = ""
     fence_start = 0
     raw_headings: list[tuple[int, int, str]] = []
@@ -644,19 +652,22 @@ def parse_markdown_sections(lines: list[str]) -> tuple[list[DocSection], set[int
     for idx, line in enumerate(lines, start=1):
         fm = FENCE_OPEN_RE.match(line)
         if fm:
-            marker_char = fm.group(1)[0]
+            marker_str = fm.group(1)
+            marker_char = marker_str[0]
             if not in_fence:
                 in_fence = True
                 fence_marker = marker_char
+                fence_len = len(marker_str)
                 fence_lang = (fm.group(2) or "").lower()
                 fence_start = idx
                 fenced_lines.add(idx)
                 continue
-            if marker_char == fence_marker and not fm.group(2):
+            if marker_char == fence_marker and len(marker_str) >= fence_len and not fm.group(2):
                 in_fence = False
                 fenced_lines.add(idx)
                 fenced_blocks.append(FencedBlock(lang=fence_lang, start_line=fence_start, end_line=idx))
                 fence_marker = ""
+                fence_len = 0
                 fence_lang = ""
                 continue
         if in_fence:

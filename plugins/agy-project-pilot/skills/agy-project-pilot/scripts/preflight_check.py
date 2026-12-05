@@ -462,6 +462,15 @@ def main() -> int:
         print("[Fast Verification Candidates]")
         for c in cmds:
             print(f"    - {c}")
+    data_plane_dirs = [
+        d for d in ("benchmarks", "vulhub_benchmarks", "field_trials", "corpus", "case_docs", "datasets")
+        if (root / d).exists()
+    ]
+    if data_plane_dirs:
+        print(
+            f"[Agent Data & Benchmark Plane] Detected {', '.join(data_plane_dirs)} -> "
+            "consider running `agent_data_bench_scan.py --root .` (`agent-data-and-bench-guard`)."
+        )
 
     needed_dirs, found_tools = detect_subshell_path_gaps()
     if needed_dirs:

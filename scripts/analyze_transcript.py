@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Antigravity Conversation Trajectory Analyzer (`transcript.jsonl`).
 
-Parses Antigravity `.system_generated/logs/transcript.jsonl` files to produce
-objective telemetry for evaluating Skills & Rules (`agy-project-pilot`):
+Parses Antigravity `.system_generated/logs/transcript.jsonl` (auto-upgrading to
+`transcript_full.jsonl` when present) to produce objective telemetry for evaluating
+the 3-skill `agy-project-pilot` Command-Center plugin:
   - Step & turn counts, tool call distribution
   - Token usage (`input_tokens`, `output_tokens`, `cache_read_tokens`, cache ratio)
-  - Command failure / retry friction (proxy for Orchestrator bounce risk)
-  - Progressive disclosure audit (`SKILL.md`, `references/*`, helper scripts)
+  - Command failure, `python3 -c` violation & sandbox `EPERM` retry friction
+  - 3-skill progressive disclosure audit (`SKILL.md`, `references/*`, all 4 helper scripts)
   - Subagent (`research`, `browser`, `self`) & `swarm` delegation audit
   - User mid-flight correction / re-steering signals
 
@@ -28,8 +29,26 @@ from typing import Any
 
 DEFAULT_BRAIN_DIR = Path.home() / ".gemini" / "antigravity" / "brain"
 
+PLUGIN_SKILL_NAMES = (
+    "agy-project-pilot",
+    "doc-truth-reconciler",
+    "agent-data-and-bench-guard",
+)
+
+HELPER_SCRIPTS = (
+    "preflight_check.py",
+    "init_agy_project.py",
+    "doc_truth_scan.py",
+    "agent_data_bench_scan.py",
+)
+
 CORRECTION_PATTERNS = re.compile(
     r"(不对|错了|别改|先别|不要直接|停一下|重来|漏了|没按|不是让你|stop|don't edit|wrong file|revert)",
+    re.IGNORECASE,
+)
+PYTHON_DASH_C_RE = re.compile(r"(?:^|[;&|\s])python3?\s+-c\b")
+EPERM_OUTPUT_RE = re.compile(
+    r"(Operation not permitted|PermissionError:\s*\[Errno 1\])",
     re.IGNORECASE,
 )
 
@@ -41,6 +60,20 @@ def parse_arg_val(raw: Any) -> Any:
         return json.loads(raw)
     except Exception:
         return raw
+
+
+def _is_installed_skill_path(fpath: str) -> bool:
+    norm = fpath.replace("\\", "/")
+    if not norm.endswith("/SKILL.md"):
+        return False
+    return any(
+        seg in norm
+        for seg in (
+            "/.gemini/",
+            "/.agents/skills/",
+            "/.claude/skills/",
+        )
+    )
 
 
 def resolve_transcript(target: str, brain_dir: Path) -> Path:
@@ -78,12 +111,17 @@ def analyze_transcript_file(jsonl_path: Path) -> dict[str, Any]:
     files_read: list[str] = []
     files_written_or_edited: list[str] = []
     commands_run: list[str] = []
+    python_dash_c_commands: list[str] = []
     failed_commands = 0
+    eperm_hits = 0
 
-    skill_reads: list[str] = []
+    installed_skill_reads: list[str] = []
+    workspace_skill_reads: list[str] = []
     reference_reads: list[str] = []
+    qualified_reference_reads: list[str] = []
     helper_script_runs: list[str] = []
     final_model_texts: list[str] = []
+    last_turn_text = ""
 
     last_tool_calls_at_step: dict[int, list[dict[str, Any]]] = {}
 
@@ -112,6 +150,7 @@ def analyze_transcript_file(jsonl_path: Path) -> dict[str, Any]:
 
             if content:
                 final_model_texts.append(content)
+                last_turn_text = content
 
             tcs = step.get("tool_calls") or []
             parsed_tcs = []
@@ -125,10 +164,15 @@ def analyze_transcript_file(jsonl_path: Path) -> dict[str, Any]:
                 if name == "read_file":
                     fpath = str(args.get("Path", ""))
                     files_read.append(fpath)
-                    if fpath.endswith("/SKILL.md") or fpath.endswith("SKILL.md"):
-                        skill_reads.append(fpath)
+                    if _is_installed_skill_path(fpath):
+                        installed_skill_reads.append(fpath)
+                    elif fpath.endswith("/SKILL.md") or fpath == "SKILL.md":
+                        workspace_skill_reads.append(fpath)
                     if "/references/" in fpath:
-                        reference_reads.append(Path(fpath).name)
+                        p_obj = Path(fpath)
+                        reference_reads.append(p_obj.name)
+                        parent_skill = p_obj.parents[1].name if len(p_obj.parents) >= 2 else "unknown"
+                        qualified_reference_reads.append(f"{parent_skill}/{p_obj.name}")
 
                 elif name in ("write_file", "edit_file"):
                     fpath = str(args.get("Path", ""))
@@ -137,7 +181,9 @@ def analyze_transcript_file(jsonl_path: Path) -> dict[str, Any]:
                 elif name == "run_command":
                     cmd = str(args.get("CommandLine", ""))
                     commands_run.append(cmd)
-                    for helper in ("preflight_check.py", "init_agy_project.py", "doc_truth_scan.py"):
+                    if PYTHON_DASH_C_RE.search(cmd):
+                        python_dash_c_commands.append(cmd)
+                    for helper in HELPER_SCRIPTS:
                         if helper in cmd:
                             helper_script_runs.append(helper)
 
@@ -153,11 +199,14 @@ def analyze_transcript_file(jsonl_path: Path) -> dict[str, Any]:
                     msg = str(args.get("Message", ""))
                     if msg:
                         final_model_texts.append(msg)
+                        last_turn_text = msg
 
                 elif name == "ask_question":
                     qs = args.get("questions")
                     if qs:
-                        final_model_texts.append(json.dumps(qs, ensure_ascii=False))
+                        qs_json = json.dumps(qs, ensure_ascii=False)
+                        final_model_texts.append(qs_json)
+                        last_turn_text = qs_json
 
             if parsed_tcs:
                 last_tool_calls_at_step[sidx] = parsed_tcs
@@ -165,6 +214,8 @@ def analyze_transcript_file(jsonl_path: Path) -> dict[str, Any]:
         elif stype == "GENERIC":
             if re.search(r"Command exited with code [1-9]\d*", content):
                 failed_commands += 1
+                if EPERM_OUTPUT_RE.search(content):
+                    eperm_hits += 1
 
     total_prompt_footprint = input_tokens + cache_read_tokens
     cache_hit_ratio = (
@@ -172,6 +223,9 @@ def analyze_transcript_file(jsonl_path: Path) -> dict[str, Any]:
         if total_prompt_footprint > 0
         else 0.0
     )
+
+    activated_skills = list(dict.fromkeys(Path(p).parent.name for p in installed_skill_reads))
+    any_plugin_activated = any(s in PLUGIN_SKILL_NAMES for s in activated_skills)
 
     return {
         "conversation_id": conv_id,
@@ -196,13 +250,20 @@ def analyze_transcript_file(jsonl_path: Path) -> dict[str, Any]:
             "total_commands": len(commands_run),
             "failed_commands": failed_commands,
             "failure_rate": round(failed_commands / len(commands_run), 4) if commands_run else 0.0,
+            "python_dash_c_count": len(python_dash_c_commands),
+            "eperm_hits": eperm_hits,
+            "eperm_retries": max(0, eperm_hits - 1),
             "commands": commands_run,
         },
         "pilot_telemetry": {
-            "agy_pilot_skill_activated": any(Path(p).parent.name == "agy-project-pilot" for p in skill_reads),
-            "doc_reconciler_skill_activated": any(Path(p).parent.name == "doc-truth-reconciler" for p in skill_reads),
-            "all_skills_read": [Path(p).parent.name for p in skill_reads],
+            "any_plugin_skill_activated": any_plugin_activated,
+            "agy_pilot_skill_activated": "agy-project-pilot" in activated_skills,
+            "doc_reconciler_skill_activated": "doc-truth-reconciler" in activated_skills,
+            "data_bench_guard_skill_activated": "agent-data-and-bench-guard" in activated_skills,
+            "all_skills_read": activated_skills,
+            "workspace_skills_inspected": [Path(p).parent.name for p in workspace_skill_reads],
             "references_read": reference_reads,
+            "qualified_references_read": qualified_reference_reads,
             "helper_scripts_run": helper_script_runs,
             "subagents_spawned": dict(subagent_types),
             "swarm_actions": dict(swarm_actions),
@@ -210,6 +271,7 @@ def analyze_transcript_file(jsonl_path: Path) -> dict[str, Any]:
         "files_read": files_read,
         "files_mutated": files_written_or_edited,
         "user_corrections": user_corrections,
+        "final_turn_response": last_turn_text,
         "last_response": "\n".join(final_model_texts),
     }
 
@@ -223,8 +285,8 @@ def format_human_report(metrics: dict[str, Any]) -> str:
         f"Turns: {metrics['user_turns']} user | {metrics['planner_steps']} planner steps | {metrics['total_tool_calls']} tool calls",
         f"Tokens: fresh_in={t['fresh_input']:,} | cache_read={t['cache_read']:,} ({t['cache_hit_ratio']*100:.1f}% cached) | out={t['output']:,}",
         f"Tools:  {json.dumps(metrics['tool_counts'], ensure_ascii=False)}",
-        f"Cmds:   {ce['total_commands']} run, {ce['failed_commands']} non-zero exit ({ce['failure_rate']*100:.1f}% fail rate)",
-        f"Pilot:  activated={pt['agy_pilot_skill_activated']} | skills_read={pt['all_skills_read']} | refs_read={pt['references_read']} | scripts={pt['helper_scripts_run']}",
+        f"Cmds:   {ce['total_commands']} run, {ce['failed_commands']} non-zero exit ({ce['failure_rate']*100:.1f}% fail rate) | py_-c={ce['python_dash_c_count']} | eperm_retries={ce['eperm_retries']}",
+        f"Pilot:  activated={pt['any_plugin_skill_activated']} | skills_read={pt['all_skills_read']} | refs_read={pt['references_read']} | scripts={pt['helper_scripts_run']}",
         f"Agents: subagents={pt['subagents_spawned']} | swarm={pt['swarm_actions']}",
         f"Steer:  {len(metrics['user_corrections'])} user correction signal(s)",
     ]
@@ -251,7 +313,7 @@ def main() -> int:
             key=lambda p: p.stat().st_mtime,
             reverse=True,
         )
-        targets.extend(candidates[: args.latest])
+        targets.extend(resolve_transcript(str(p), brain_dir) for p in candidates[: args.latest])
     else:
         parser.error("Specify --conv <id-or-path> or --latest <N>")
 

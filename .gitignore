@@ -13,7 +13,8 @@ __pycache__/
 *.swo
 *~
 
-# Ephemeral evaluation sandboxes
+# Ephemeral evaluation sandboxes & local run ledgers
 evals/.runs/
 evals/_runs/
+evals/.run_ledgers/
 

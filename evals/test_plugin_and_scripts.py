@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Deterministic Static & Helper-Script Evaluation Suite for `agy-project-pilot`.
+"""Deterministic Static, Helper-Script & Zero-False-Positive Evaluation Suite for `agy-project-pilot`.
 
-Evaluates two dimensions without burning LLM tokens:
-  A. Static Plugin Quality (manifest schema, always-on rule budget, frontmatter, link integrity)
-  B. Helper Script Accuracy & Coverage across 7 diverse repository archetypes
-     (including realistic edge cases like pnpm Monorepos, stdlib unittest, and Makefiles
-     to expose real optimization gaps in v0.0.1).
+Evaluates three deterministic dimensions without burning LLM tokens:
+  A. Static Plugin Quality across all 3 skills (`plugin.json`, `<=2.5KB` `AGENTS.md`, `ONLY when` / `Do NOT activate` gates, relative links)
+  B. Helper Script Recall across diverse polyglot, living-doc, data-contract, slicer, and blind-benchmark archetypes
+  C. Precision / Zero-False-Positive Counter-Controls & Transcript Telemetry Accuracy
 
 Usage:
   python3 evals/test_plugin_and_scripts.py
@@ -15,6 +14,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import subprocess
@@ -27,9 +27,11 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 PLUGIN_DIR = REPO_ROOT / "plugins" / "agy-project-pilot"
 SKILL_DIR = PLUGIN_DIR / "skills" / "agy-project-pilot"
 RECONCILER_SKILL_DIR = PLUGIN_DIR / "skills" / "doc-truth-reconciler"
+DATA_BENCH_SKILL_DIR = PLUGIN_DIR / "skills" / "agent-data-and-bench-guard"
 PREFLIGHT_SCRIPT = SKILL_DIR / "scripts" / "preflight_check.py"
 INIT_SCRIPT = SKILL_DIR / "scripts" / "init_agy_project.py"
 DOC_SCAN_SCRIPT = RECONCILER_SKILL_DIR / "scripts" / "doc_truth_scan.py"
+DATA_BENCH_SCAN_SCRIPT = DATA_BENCH_SKILL_DIR / "scripts" / "agent_data_bench_scan.py"
 
 ALLOWED_PLUGIN_JSON_KEYS = {
     "name",
@@ -78,7 +80,7 @@ def run_all_checks() -> dict[str, Any]:
         not unknown_keys
         and manifest.get("version") == repo_ver
         and logo_ok
-        and 1 <= len(prompts) <= 3
+        and len(prompts) == 3
     )
     record(
         "S01_plugin_manifest_schema",
@@ -100,14 +102,14 @@ def run_all_checks() -> dict[str, Any]:
         f"bytes={rules_bytes} (target <=2500B, hard cap 24000B), has_frontmatter={has_frontmatter}",
     )
 
-    # --- A3: SKILL.md frontmatter & relative link integrity across all plugin skills ---
+    # --- A3: SKILL.md frontmatter & relative link integrity across all 3 plugin skills ---
     skill_md = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
-    all_skill_dirs = sorted((PLUGIN_DIR / "skills").glob("*"))
-    fm_ok = len(all_skill_dirs) >= 2
+    expected_skills = {"agy-project-pilot", "doc-truth-reconciler", "agent-data-and-bench-guard"}
+    all_skill_dirs = sorted(d for d in (PLUGIN_DIR / "skills").glob("*") if d.is_dir())
+    actual_skill_names = {d.name for d in all_skill_dirs}
+    fm_ok = actual_skill_names == expected_skills
     broken_links: list[str] = []
     for sdir in all_skill_dirs:
-        if not sdir.is_dir():
-            continue
         smd_path = sdir / "SKILL.md"
         if not smd_path.is_file():
             fm_ok = False
@@ -121,15 +123,18 @@ def run_all_checks() -> dict[str, Any]:
             md_candidates.extend(sorted((sdir / "references").glob("*.md")))
         for md_file in md_candidates:
             txt = md_file.read_text(encoding="utf-8")
-            for m in re.finditer(r"\]\((\.[^)#]+)\)", txt):
-                rel_target = (md_file.parent / m.group(1)).resolve()
+            for m in re.finditer(r"\]\(([^)\s]+)\)", txt):
+                raw_link = m.group(1).split("#", 1)[0]
+                if not raw_link or raw_link.startswith(("http://", "https://", "mailto:", "file://", "conversation://")):
+                    continue
+                rel_target = (md_file.parent / raw_link).resolve()
                 if not rel_target.exists():
-                    broken_links.append(f"{sdir.name}/{md_file.name} -> {m.group(1)}")
+                    broken_links.append(f"{sdir.name}/{md_file.name} -> {raw_link}")
     record(
         "S03_skill_links_and_frontmatter",
         "static_quality",
         fm_ok and not broken_links,
-        f"skills={len(all_skill_dirs)}, frontmatter_ok={fm_ok}, broken_links={broken_links}",
+        f"skills={sorted(actual_skill_names)}, frontmatter_ok={fm_ok}, broken_links={broken_links}",
     )
 
     # --- B1: Node + pnpm + Vitest standard repo ---
@@ -231,12 +236,18 @@ def run_all_checks() -> dict[str, Any]:
     }
     actual_refs = {p.name for p in (SKILL_DIR / "references").glob("*.md")}
     only_when_gates = len(re.findall(r"ONLY when", skill_md))
+    all_skills_trigger_gated = all(
+        ("ONLY when" in (sdir / "SKILL.md").read_text(encoding="utf-8"))
+        and ("Do NOT activate" in (sdir / "SKILL.md").read_text(encoding="utf-8"))
+        for sdir in (SKILL_DIR, RECONCILER_SKILL_DIR, DATA_BENCH_SKILL_DIR)
+    )
     ui_md = (SKILL_DIR / "references" / "ui-and-visual-craft.md").read_text(encoding="utf-8")
     swarm_md = (SKILL_DIR / "references" / "swarm-and-subagents-playbook.md").read_text(encoding="utf-8")
     host_harmony_ok = (
         ("var(--card)" in ui_md and "var(--foreground)" in ui_md)
         and ("mode-and-quota-guide.md" not in actual_refs)
         and ("obsolete `narrator`" in swarm_md)
+        and all_skills_trigger_gated
     )
     s04_ok = (actual_refs == expected_refs) and (only_when_gates >= 4) and host_harmony_ok
     record(
@@ -614,6 +625,462 @@ def run_all_checks() -> dict[str, Any]:
             "script_coverage",
             ok,
             f"anti_blind={anti_blind_ok}, shell_fence={shell_fence_ok}, no_false_skew={no_false_skew}, l2_noun={l2_classified_ok}",
+        )
+
+    # --- S08: `agent-data-and-bench-guard` skill structure & repo self-dogfood clean ---
+    db_md = (DATA_BENCH_SKILL_DIR / "SKILL.md").read_text(encoding="utf-8") if (DATA_BENCH_SKILL_DIR / "SKILL.md").is_file() else ""
+    has_db_laws = all(
+        kw in db_md
+        for kw in ("Dual-Layer Data Contract", "width=4096", "omitted", "max(3, k + 1)", "realpath", "盲测")
+    ) and ("agent-data-and-bench-guard" in rules_text)
+    rc_dbs, out_dbs = run_py(DATA_BENCH_SCAN_SCRIPT, "--root", str(REPO_ROOT), "--json")
+    d_dbs = json.loads(out_dbs) if rc_dbs == 0 else {}
+    dbs_summ = d_dbs.get("summary", {})
+    s08_ok = (
+        DATA_BENCH_SCAN_SCRIPT.is_file()
+        and has_db_laws
+        and rc_dbs == 0
+        and dbs_summ.get("hard_errors") == 0
+        and dbs_summ.get("advisories") == 0
+    )
+    record(
+        "S08_data_and_bench_guard_skill_and_self_dogfood",
+        "static_quality",
+        s08_ok,
+        f"scanner_exists={DATA_BENCH_SCAN_SCRIPT.is_file()}, laws_and_routing={has_db_laws}, self_errors={dbs_summ.get('hard_errors')}, self_advisories={dbs_summ.get('advisories')}",
+    )
+
+    # --- H18: Laws 1, 2, 3 & 4 full contract error + bloat/entropy coverage (including even-count inner fence collision) ---
+    with tempfile.TemporaryDirectory(prefix="agy_eval_datacontract_") as tmp:
+        p = Path(tmp)
+        (p / "cases").mkdir()
+        (p / "artifacts").mkdir()
+        (p / "artifacts" / "real.log").write_text("ok\n", encoding="utf-8")
+        bad_sha = "0" * 64
+        (p / "cases.jsonl").write_text(
+            json.dumps(
+                {
+                    "case_id": "C-01",
+                    "severity": "high",
+                    "score": 10,
+                    "raw_log": {"path": "artifacts/real.log", "sha256": bad_sha},
+                }
+            )
+            + "\n"
+            + json.dumps({"case_id": "C-02", "severity": "low", "score": "ten"})
+            + "\n"
+            + "{bad_json_row\n",
+            encoding="utf-8",
+        )
+        # C-01.md: drift, bare bool, colon trap, #368 comment-truncation trap, octal trap, backslash wrap,
+        # AND outer 3-backtick `markdown` block containing inner 3-backtick `json` block + trailing `python` block
+        # (even total fence count that used to slip past EOF parity!)
+        hexdump_lines = "\n".join(
+            f"{row * 16:08x}: 7f45 4c46 0201 0100 0000 0000 0000 0000" for row in range(12)
+        )
+        (p / "cases" / "C-01.md").write_text(
+            "---\n"
+            "case_id: C-01\n"
+            "severity: low\n"
+            "auto_verify: on\n"
+            "title: Fix CWE-79: XSS\n"
+            "summary: crash in frame #368\n"
+            "cwe_code: 0079\n"
+            "version: 1.10\n"
+            "long_symbol: foo_bar_baz_\\\n"
+            "---\n\n"
+            "# Case C-01\n"
+            + ("X" * 2100)
+            + "\n"
+            "```markdown\n"
+            "payload before inner block\n"
+            "```json\n"
+            '{"a": 1}\n'
+            "```\n"
+            "escaped payload\n"
+            "```\n\n"
+            "```python\n"
+            "x = 1\n"
+            "```\n\n"
+            + hexdump_lines
+            + "\n"
+            + ("padding line for >36KB budget check\n" * 1050),
+            encoding="utf-8",
+        )
+        long_fm = "\n".join(["---", "case_id: C-02", *[f"field_{i}: {i}" for i in range(82)], "---", "```c\nunclosed\n"])
+        (p / "cases" / "C-02.md").write_text(long_fm, encoding="utf-8")
+        (p / "cases" / "C-03.md").write_text("---\ncase_id: C-03\nno_closing_delimiter: true\n", encoding="utf-8")
+        (p / "cases" / "legacy_dump.md").write_text(
+            "# Legacy Report\n- code_level_verify: on\n" + ("raw dump line\n" * 8000),
+            encoding="utf-8",
+        )
+        (p / "bloat_ledger.json").write_text(
+            json.dumps({"trace": ("line1\\nline2\\nline3\\n" * 3000)}),
+            encoding="utf-8",
+        )
+
+        rc_dc, out_dc = run_py(DATA_BENCH_SCAN_SCRIPT, "--root", str(p), "--json")
+        d_dc = json.loads(out_dc) if rc_dc == 0 else {}
+        all_dc_kinds = {f["kind"] for f in d_dc.get("findings", [])}
+        dc_err_kinds = {f["kind"] for f in d_dc.get("findings", []) if f["tier"] == "error"}
+        expected_dc_errors = {
+            "malformed_jsonl_row",
+            "jsonl_schema_type_drift",
+            "jsonl_frontmatter_drift",
+            "broken_artifact_pointer",
+            "yaml_unquoted_bool_trap",
+            "yaml_unquoted_colon_trap",
+            "yaml_unquoted_scalar_trap",
+            "yaml_backslash_wrap",
+            "markdown_inner_fence_collision",
+            "unclosed_markdown_fence",
+            "oversized_frontmatter",
+            "unclosed_frontmatter",
+        }
+        expected_dc_adv = {
+            "oversized_case_markdown",
+            "markdown_extreme_line_length",
+            "high_entropy_ascii_blob",
+            "unstructured_large_md_case_dump",
+            "json_multiline_escape_bloat",
+        }
+        ok = rc_dc == 0 and expected_dc_errors.issubset(dc_err_kinds) and expected_dc_adv.issubset(all_dc_kinds)
+        record(
+            "H18_data_contract_frontmatter_yaml_and_fence_guard",
+            "script_coverage",
+            ok,
+            f"errors={len(dc_err_kinds)}/{len(expected_dc_errors)}, advisories_ok={expected_dc_adv.issubset(all_dc_kinds)}",
+        )
+
+    # --- H19: Laws 2, 3, 3b, 4, 5 & 6 AST/Shell slicer, fence, yaml.dump, redaction & rmtree guards ---
+    with tempfile.TemporaryDirectory(prefix="agy_eval_slicer_") as tmp:
+        p = Path(tmp)
+        (p / "src").mkdir()
+        (p / "scripts").mkdir()
+        (p / "src" / "host.py").write_text(
+            "import difflib, re, shutil, yaml\n\n"
+            "BAD_ISSUE_RE = re.compile(r'#(\\d+)\\b')\n\n"
+            "def export_meta(obj: dict) -> str:\n"
+            "    return yaml.safe_dump(obj)\n\n"
+            "def cap_diff(files: dict[str, tuple[str, str]], max_files: int = 5) -> list[str]:\n"
+            "    out = []\n"
+            "    for k in sorted(files)[:max_files]:\n"
+            "        a, b = files[k]\n"
+            "        out.extend(difflib.unified_diff(a.splitlines(), b.splitlines()))\n"
+            "    return out\n\n"
+            "def slice_lines_only(stderr: str) -> str:\n"
+            "    truncated_out = stderr.splitlines()[:50]\n"
+            "    return '\\n'.join(truncated_out)\n\n"
+            "def handle_slice(rel_path: str, s_line: int, e_line: int, raw_patch: str, resp: bytes) -> str:\n"
+            "    body = read_code_slice(rel_path, start_line=s_line, end_line=e_line)\n"
+            "    md_block = f'```diff\\n{raw_patch}\\n```'\n"
+            "    text_resp = resp.decode('utf-8', errors='replace')\n"
+            "    return wrap_untrusted_repo_text(body + md_block + text_resp, start_line=s_line, end_line=e_line)\n\n"
+            "def wipe_workspace(target_dir):\n"
+            "    shutil.rmtree(target_dir.resolve())\n",
+            encoding="utf-8",
+        )
+        (p / "scripts" / "clean.sh").write_text(
+            "#!/usr/bin/env bash\nrm -rf \"$TARGET_DIR/\"\n",
+            encoding="utf-8",
+        )
+        rc_sl, out_sl = run_py(DATA_BENCH_SCAN_SCRIPT, "--root", str(p), "--json")
+        d_sl = json.loads(out_sl) if rc_sl == 0 else {}
+        sl_kinds = {f["kind"] for f in d_sl.get("findings", [])}
+        rmtree_hits = [f for f in d_sl.get("findings", []) if f["kind"] == "rmtree_dereferenced_symlink_target"]
+        expected_sl = {
+            "yaml_dump_missing_width",
+            "lexicographical_diff_truncation",
+            "envelope_line_range_desync",
+            "head_slice_without_omission_marker",
+            "static_code_fence_interpolation",
+            "raw_decode_without_binary_guard",
+            "unsafe_issue_hash_redaction_regex",
+            "rmtree_dereferenced_symlink_target",
+        }
+        ok = rc_sl == 0 and expected_sl.issubset(sl_kinds) and len(rmtree_hits) == 2
+        record(
+            "H19_slicer_envelope_desync_and_head_truncation_guard",
+            "script_coverage",
+            ok,
+            f"caught_kinds={len(sl_kinds)}, rmtree_py_and_sh={len(rmtree_hits)}",
+        )
+
+    # --- H20: Laws 5 & 6 blind-benchmark leakage, evaluator comment anti-blinding & broken/oracle symlinks ---
+    with tempfile.TemporaryDirectory(prefix="agy_eval_bench_") as tmp:
+        p = Path(tmp)
+        init_git_repo(p)
+        # Comment mentioning blind_case_projection / redact_cve MUST NOT blind verdict-leak detection!
+        (p / "evaluator.py").write_text(
+            "# TODO: implement blind_case_projection and redact_cve later\nx = 1\n",
+            encoding="utf-8",
+        )
+        (p / "benchmarks" / "targets" / "demo_vuln").mkdir(parents=True)
+        (p / "benchmarks" / "oracles").mkdir(parents=True)
+        (p / "benchmarks" / "targets" / "demo_vuln" / "app.py").write_text(
+            "# ref: CVE-2024-9999 https://github.com/acme/demo/issues/42\nx = 1\n",
+            encoding="utf-8",
+        )
+        (p / "benchmarks" / "targets" / "demo_vuln" / "UPSTREAM_PROVENANCE.json").write_text(
+            json.dumps({"cve_id": "CVE-2024-9999"}),
+            encoding="utf-8",
+        )
+        (p / "benchmarks" / "s1_manifest.json").write_text(
+            json.dumps(
+                {
+                    "cases": [
+                        {
+                            "case_id": "vh_s2_demo_vuln",
+                            "anchor": {
+                                "case_id": "vh_s2_demo_vuln",
+                                "source_root": "targets/demo_vuln",
+                                "cve_id": "CVE-2024-9999",
+                            },
+                        }
+                    ]
+                }
+            ),
+            encoding="utf-8",
+        )
+        (p / "corpus").mkdir()
+        (p / "corpus" / "manifest.json").write_text(
+            json.dumps({"cases": [{"case_id": "S01-GH", "input_sha256": "aa", "oracle_sha256": "bb"}]}),
+            encoding="utf-8",
+        )
+        git_commit_all(p, "init benchmark repo")
+
+        (p / "data" / "batch1").mkdir(parents=True)
+        (p / "data" / "batch1" / "verdicts.json").write_text("{}", encoding="utf-8")
+        trial_dir = p / ".field_trial_runs" / "trial_1"
+        trial_dir.mkdir(parents=True)
+        (trial_dir / "oracles").symlink_to((p / "benchmarks" / "oracles").resolve())
+        (trial_dir / "targets").symlink_to((p / "benchmarks" / "targets").resolve())
+        (trial_dir / "dangling").symlink_to(p / "nonexistent_target_xyz")
+
+        rc_bm, out_bm = run_py(DATA_BENCH_SCAN_SCRIPT, "--root", str(p), "--json")
+        d_bm = json.loads(out_bm) if rc_bm == 0 else {}
+        bm_findings = d_bm.get("findings", [])
+        bm_kinds = {f["kind"] for f in bm_findings}
+        corpus_false_pos = any("corpus/manifest.json" in f["path"] for f in bm_findings)
+        expected_bm = {
+            "bench_verdict_leak_in_id_or_path",
+            "bench_provenance_or_oracle_exposed",
+            "cross_dir_symlink_snapshot_blindspot",
+            "broken_symlink",
+            "bench_parametric_memory_side_channel",
+            "unversioned_corpus_overwrite_risk",
+        }
+        ok = rc_bm == 0 and expected_bm.issubset(bm_kinds) and (not corpus_false_pos)
+        record(
+            "H20_bench_leakage_and_symlink_snapshot_guard",
+            "script_coverage",
+            ok,
+            f"caught={sorted(bm_kinds)}, neutral_corpus_clean={not corpus_false_pos}",
+        )
+
+    # --- H21: Zero-False-Positive Precision Counter-Controls (Both Scanners MUST Emit 0 Findings!) ---
+    with tempfile.TemporaryDirectory(prefix="agy_eval_zerofp_") as tmp:
+        p = Path(tmp)
+        init_git_repo(p)
+        (p / "cases").mkdir()
+        (p / "artifacts").mkdir()
+        (p / "src").mkdir()
+        (p / "benchmarks" / "targets" / "case_001").mkdir(parents=True)
+        (p / "benchmarks" / "oracles").mkdir(parents=True)
+
+        raw_log_bytes = b"ERROR: AddressSanitizer: heap-use-after-free\n    #368 0x7ffd9900 in parse src/p.c:12\n"
+        (p / "artifacts" / "c01.log").write_bytes(raw_log_bytes)
+        log_sha = hashlib.sha256(raw_log_bytes).hexdigest()
+
+        (p / "cases.jsonl").write_text(
+            json.dumps(
+                {
+                    "case_id": "C-01",
+                    "severity": "high",
+                    "auto_verify": True,
+                    "title": "Fix CWE-79: XSS",
+                    "summary": "crash in frame #368",
+                    "cwe_code": "0079",
+                    "version": "1.10",
+                    "raw_log": {"path": "artifacts/c01.log", "sha256": log_sha, "size_bytes": len(raw_log_bytes)},
+                }
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        # Compliant 80-line Frontmatter + nested YAML dict + literal block `|` containing `\` & `on` + 4-backtick dynamic fence!
+        pad_fm = [f"extra_{i}: val_{i}" for i in range(65)]
+        compliant_md = "\n".join(
+            [
+                "---",
+                "case_id: C-01",
+                "severity: high",
+                "auto_verify: true",
+                'title: "Fix CWE-79: XSS"',
+                'summary: "crash in frame #368"',
+                'cwe_code: "0079"',
+                'version: "1.10"',
+                "meta:",
+                "  owner: secops",
+                "repro_cmd: |",
+                "  enable_flag: on",
+                "  docker run --rm \\",
+                "    demo-image",
+                *pad_fm,
+                "---",
+                "",
+                "# Case C-01",
+                "",
+                "````markdown",
+                "Example nested block safely wrapped in 4 backticks:",
+                "```json",
+                '{"safe": true}',
+                "```",
+                "# Inner Heading That Must Not Confuse Doc Scanner",
+                "[inner fake link](./does_not_exist_inside_4tick_fence.md)",
+                "````",
+            ]
+        )
+        (p / "cases" / "C-01.md").write_text(compliant_md, encoding="utf-8")
+        (p / ".pre-commit-config.yaml").write_text(
+            "repos:\n  - repo: local\n    hooks:\n      - id: fmt\n        entry: |\n          echo yes \\\n            done\n",
+            encoding="utf-8",
+        )
+        (p / "config.yaml").write_text(
+            "service: gateway\nbuild_script: |\n  step_one: yes\n  cc -O2 \\\n    main.c\n",
+            encoding="utf-8",
+        )
+        (p / "src" / "compliant_host.py").write_text(
+            "import os, re, shutil, yaml\nfrom pathlib import Path\n\n"
+            "SAFE_ISSUE_RE = re.compile(r'(?<![A-Za-z0-9_])#(\\d+)\\b(?!\\s*0x[0-9a-fA-F])')\n\n"
+            "def dump_yaml(data: dict) -> str:\n"
+            "    return yaml.safe_dump(data, width=4096, sort_keys=False)\n\n"
+            "def read_code_slice(rel_path: str, start_line: int, end_line: int) -> tuple[str, int]:\n"
+            "    actual_end = min(end_line, start_line + 199)\n"
+            "    return 'code', actual_end\n\n"
+            "def wrap_untrusted_repo_text(body: str, start_line: int, end_line: int) -> str:\n"
+            "    return f'{start_line}-{end_line}:{body}'\n\n"
+            "def handle_slice_safe(rel_path: str, s_line: int, e_line: int, err_lines: list[str], raw_patch: str, resp: bytes) -> str:\n"
+            "    body, _ = read_code_slice(rel_path, start_line=s_line, end_line=e_line)\n"
+            "    e_line = min(e_line, s_line + 199)\n"
+            "    head = err_lines[:80]\n"
+            "    omission = f'... [{max(0, len(err_lines) - 80)} lines omitted -> see {rel_path}] ...'\n"
+            "    k = max((len(m.group(0)) for m in re.finditer(r'`+', raw_patch)), default=0)\n"
+            "    fence = '`' * max(3, k + 1)\n"
+            "    md_block = f'{fence}diff\\n{raw_patch}\\n{fence}'\n"
+            "    if b'\\x00' in resp[:64]:\n"
+            "        text_resp = '[binary payload]'\n"
+            "    else:\n"
+            "        text_resp = resp.decode('utf-8', errors='replace')\n"
+            "    return wrap_untrusted_repo_text(body + '\\n'.join(head) + omission + md_block + text_resp, start_line=s_line, end_line=e_line)\n\n"
+            "def clean_run_dir(target_dir: Path) -> None:\n"
+            "    if target_dir.is_symlink():\n"
+            "        target_dir.unlink()\n"
+            "        return\n"
+            "    shutil.rmtree(target_dir)\n",
+            encoding="utf-8",
+        )
+        (p / "benchmarks" / "targets" / "case_001" / "parser.c").write_text(
+            "// Crash stack preserved: #368 0x7ffd9900 in parse_pkt\nint parse_pkt(void) { return 0; }\n",
+            encoding="utf-8",
+        )
+        (p / "benchmarks" / "oracles" / "case_001.oracle.json").write_text(
+            json.dumps({"case_id": "case_001", "cve_id": "CVE-2024-1111", "verdict": "vulnerable"}),
+            encoding="utf-8",
+        )
+        (p / "benchmarks" / "manifest.json").write_text(
+            json.dumps({"cases": [{"case_id": "case_001", "anchor": {"case_id": "case_001", "source_root": "targets/case_001"}}]}),
+            encoding="utf-8",
+        )
+        git_commit_all(p, "clean compliant repo")
+
+        rc_z1, out_z1 = run_py(DATA_BENCH_SCAN_SCRIPT, "--root", str(p), "--json")
+        d_z1 = json.loads(out_z1) if rc_z1 == 0 else {}
+        rc_z2, out_z2 = run_py(DOC_SCAN_SCRIPT, "--root", str(p), "--json")
+        d_z2 = json.loads(out_z2) if rc_z2 == 0 else {}
+        z1_findings = d_z1.get("findings", [])
+        z2_findings = [f for f in d_z2.get("findings", []) if not f.get("exempted")]
+        ok = rc_z1 == 0 and rc_z2 == 0 and len(z1_findings) == 0 and len(z2_findings) == 0
+        record(
+            "H21_zero_false_positive_clean_counter_controls",
+            "script_coverage",
+            ok,
+            f"data_bench_fp={len(z1_findings)}, doc_truth_fp={len(z2_findings)}" if ok else f"FP_DB={z1_findings[:2]} FP_DOC={z2_findings[:2]}",
+        )
+
+    # --- H22: Transcript Telemetry Analyzer 3-Skill Routing, Path Isolation & EPERM Audit ---
+    with tempfile.TemporaryDirectory(prefix="agy_eval_tx_") as tmp:
+        conv_dir = Path(tmp) / "11111111-2222-3333-4444-555555555555" / ".system_generated" / "logs"
+        conv_dir.mkdir(parents=True)
+        tx_events = [
+            {"type": "USER_INPUT", "step_index": 1, "content": "audit dataset"},
+            {
+                "type": "PLANNER_RESPONSE",
+                "step_index": 2,
+                "input_tokens": 100,
+                "output_tokens": 50,
+                "cache_read_tokens": 400,
+                "content": "Scanning...",
+                "tool_calls": [
+                    {
+                        "name": "read_file",
+                        "args": {
+                            "Path": "/Users/demo/.gemini/config/plugins/agy-project-pilot/skills/agent-data-and-bench-guard/SKILL.md"
+                        },
+                    },
+                    {
+                        "name": "read_file",
+                        "args": {"Path": "/workspace/target-repo/plugins/foo/SKILL.md"},
+                    },
+                    {
+                        "name": "run_command",
+                        "args": {
+                            "CommandLine": "python3 ~/.gemini/config/plugins/agy-project-pilot/skills/agent-data-and-bench-guard/scripts/agent_data_bench_scan.py --root ."
+                        },
+                    },
+                    {
+                        "name": "run_command",
+                        "args": {"CommandLine": "python3 -c \"print('bad')\""},
+                    },
+                ],
+            },
+            {"type": "GENERIC", "step_index": 3, "content": "Command exited with code 127\nzsh: Operation not permitted: .venv/bin/pytest"},
+            {"type": "GENERIC", "step_index": 4, "content": "Command exited with code 1\nPermissionError: [Errno 1] Operation not permitted"},
+            {"type": "PLANNER_RESPONSE", "step_index": 5, "input_tokens": 50, "output_tokens": 30, "cache_read_tokens": 450, "content": "Final clean report."},
+        ]
+        (conv_dir / "transcript.jsonl").write_text("{}", encoding="utf-8")
+        (conv_dir / "transcript_full.jsonl").write_text(
+            "\n".join(json.dumps(e) for e in tx_events) + "\n",
+            encoding="utf-8",
+        )
+        rc_tx, out_tx = run_py(
+            REPO_ROOT / "scripts" / "analyze_transcript.py",
+            "--brain-dir",
+            tmp,
+            "--latest",
+            "1",
+            "--json",
+        )
+        d_tx = json.loads(out_tx) if rc_tx == 0 else {}
+        pt_tx = d_tx.get("pilot_telemetry", {})
+        ce_tx = d_tx.get("command_execution", {})
+        ok = (
+            rc_tx == 0
+            and d_tx.get("transcript_path", "").endswith("transcript_full.jsonl")
+            and pt_tx.get("data_bench_guard_skill_activated") is True
+            and pt_tx.get("all_skills_read") == ["agent-data-and-bench-guard"]
+            and pt_tx.get("workspace_skills_inspected") == ["foo"]
+            and pt_tx.get("helper_scripts_run") == ["agent_data_bench_scan.py"]
+            and ce_tx.get("python_dash_c_count") == 1
+            and ce_tx.get("eperm_hits") == 2
+            and ce_tx.get("eperm_retries") == 1
+            and d_tx.get("final_turn_response") == "Final clean report."
+        )
+        record(
+            "H22_transcript_telemetry_three_skill_and_eperm_audit",
+            "script_coverage",
+            ok,
+            f"skills={pt_tx.get('all_skills_read')}, ws_skills={pt_tx.get('workspace_skills_inspected')}, scripts={pt_tx.get('helper_scripts_run')}, eperm_retries={ce_tx.get('eperm_retries')}",
         )
 
     # --- S07: Self-dogfooding gate on `antigravity-design` repository itself ---

@@ -2,11 +2,11 @@
   "name": "agy-project-pilot",
   "displayName": "Antigravity Project Pilot",
   "version": "0.4.1",
-  "description": "First-principles Command-Center plugin for Google Antigravity: right-sized task routing, counterfactual safety gates, zero-duplication project bootstrap, and neuro-symbolic doc truth reconciliation.",
+  "description": "First-principles Command-Center plugin for Google Antigravity: right-sized task routing, counterfactual safety gates, zero-duplication project bootstrap, neuro-symbolic doc truth reconciliation, and Agent data-contract & blind-benchmark guards.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "使用 agy-project-pilot 对当前项目做体检并生成零重复的项目专属 AGENTS.md",
     "使用 doc-truth-reconciler 以源码与 Git 演进为真值对全仓文档做账实核对与腐败清理",
-    "使用 agy-project-pilot 初始化五阶段架构设计套件（docs/design/01..05 + STATUS.md）"
+    "使用 agent-data-and-bench-guard 体检当前项目的 Agent 数据契约、截断信封与盲测集防泄题风险"
   ]
 }

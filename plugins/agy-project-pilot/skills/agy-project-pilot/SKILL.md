@@ -41,7 +41,7 @@ Run these zero-dependency scripts **ONLY** when explicitly auditing/bootstrappin
 
 ## 2. Specialized Workflow Runbooks (Strict On-Demand Gate)
 
-Load at most the single runbook matching the active task (for Antigravity product/CLI docs use built-in `antigravity-guide`; for customization precedence use built-in `agy-customizations`; for full-repo doc GC use sibling skill [doc-truth-reconciler](../doc-truth-reconciler/SKILL.md)):
+Load at most the single runbook matching the active task (for Antigravity product/CLI docs use built-in `antigravity-guide`; for customization precedence use built-in `agy-customizations`; for full-repo doc GC use sibling skill [doc-truth-reconciler](../doc-truth-reconciler/SKILL.md); for Agent case/data contracts, slice/log wrappers, or blind benchmarks use sibling skill [agent-data-and-bench-guard](../agent-data-and-bench-guard/SKILL.md)):
 
 - **Read [5-Stage Architecture Sync & Delta QA](./references/architecture-sync-and-delta-qa.md) ONLY when** kicking off a 0-to-1 multi-stage system (`docs/design/01..05`), recording systemic root-cause & counterfactual ADRs, or running a post-feature differential review.
 - **Read [Product UI & Visualization Craft](./references/ui-and-visual-craft.md) ONLY when** designing frontend pages, high-cardinality/deep-graph visualizations, interactive HTML widgets, or Figma layouts.

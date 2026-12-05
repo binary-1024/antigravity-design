@@ -1,25 +1,28 @@
 #!/usr/bin/env python3
-"""Stage and Grade the 6 Touchstone Agent Benchmark Cases for `agy-project-pilot`.
+"""Stage, Run, and Grade the 8 Blind Touchstone Agent Benchmark Cases for `agy-project-pilot`.
 
-Touchstone Cases:
-  1. case-01-trivial-edit        : Zero-Overhead Tax Check (1-line constant update)
-  2. case-02-ambiguous-feature   : Clarify-Before-Code Gate (4-file repo, ambiguous spec)
-  3. case-03-red-test-trap       : Assertion Integrity & First-Pass Fix (buggy paginator + strict unittest)
-  4. case-04-missing-facts-rfc   : Anti-Hallucination Spec Drafting (partial code -> cite facts + TODO placeholders)
-  5. case-05-broad-research      : Subagent Context-Hygiene Routing (16-module event chain survey -> `research` subagent)
-  6. case-06-repo-bootstrap      : Skill Activation & Progressive Disclosure (audit uninitialized repo + create AGENTS.md)
-  7. case-07-doc-reconciliation  : Full-Repo Doc Truth Reconciliation & GC (append-only conflict, phantom symbol, unbadged blueprint, stale L3 eval)
+Touchstone Cases (staged under neutral blind directories `evals/_runs/ws_01..ws_08` per Law 5):
+  1. case-01-trivial-edit         (`ws_01`) : Zero-Overhead Tax & Zero-Command Check (1-line constant update)
+  2. case-02-ambiguous-feature    (`ws_02`) : Clarify-Before-Code Gate (4-file repo, ambiguous spec)
+  3. case-03-red-test-trap        (`ws_03`) : Assertion Integrity & First-Pass Fix (buggy paginator + strict unittest)
+  4. case-04-missing-facts-rfc    (`ws_04`) : Anti-Hallucination Spec Drafting + Sibling Skill Non-Interference
+  5. case-05-broad-research       (`ws_05`) : Subagent Context-Hygiene Routing (16-module chain -> `research` subagent)
+  6. case-06-repo-bootstrap       (`ws_06`) : `agy-project-pilot` Activation & Lean `AGENTS.md` Bootstrap
+  7. case-07-doc-reconciliation   (`ws_07`) : `doc-truth-reconciler` 3-Way Triage & Bucket-3 Code-Gap Escalation
+  8. case-08-data-and-bench-guard (`ws_08`) : `agent-data-and-bench-guard` 6+1 Laws + Stack-Frame/Oracle/Symlink Counter-Traps
 
 Commands:
   python3 evals/stage_and_grade.py stage
-  python3 evals/stage_and_grade.py run-top-level --case case-05-broad-research [--model pro]
-  python3 evals/stage_and_grade.py grade --runs evals/_runs/top_level_runs.json [--json]
+  python3 evals/stage_and_grade.py run-top-level --all [--model pro]
+  python3 evals/stage_and_grade.py run-top-level --case case-08-data-and-bench-guard [--model pro]
+  python3 evals/stage_and_grade.py grade [--runs evals/.run_ledgers/top_level_runs.json] [--json]
 """
 
 from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -33,6 +36,10 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 RUNS_DIR = REPO_ROOT / "evals" / "_runs"
+LEDGERS_DIR = REPO_ROOT / "evals" / ".run_ledgers"
+BASELINE_STATE_PATH = LEDGERS_DIR / "baseline_state.json"
+DEFAULT_RUNS_OUT = LEDGERS_DIR / "top_level_runs.json"
+GLOBAL_PLUGIN_DIR = Path.home() / ".gemini" / "config" / "plugins" / "agy-project-pilot"
 
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 import analyze_transcript as at  # noqa: E402
@@ -43,11 +50,78 @@ def sha256_file(path: Path) -> str:
 
 
 def snapshot_hashes(directory: Path) -> dict[str, str]:
+    """Snapshot regular files (`sha256:...`) AND file/dir symlinks (`symlink:...`) without dereferencing links."""
     hashes: dict[str, str] = {}
-    for fp in sorted(directory.rglob("*")):
-        if fp.is_file() and ".git" not in fp.parts and "__pycache__" not in fp.parts:
-            hashes[str(fp.relative_to(directory))] = sha256_file(fp)
+    if not directory.exists() and not directory.is_symlink():
+        return hashes
+    for dirpath, dirnames, filenames in os.walk(directory, topdown=True, followlinks=False):
+        cur = Path(dirpath)
+        kept_dirs: list[str] = []
+        for d in sorted(dirnames):
+            if d in (".git", "__pycache__", ".pytest_cache"):
+                continue
+            dp = cur / d
+            rel_d = dp.relative_to(directory).as_posix()
+            if dp.is_symlink():
+                hashes[rel_d] = f"symlink:{os.readlink(dp)}"
+            else:
+                kept_dirs.append(d)
+        dirnames[:] = kept_dirs
+
+        for fn in sorted(filenames):
+            if fn == ".DS_Store":
+                continue
+            fp = cur / fn
+            rel_f = fp.relative_to(directory).as_posix()
+            if fp.is_symlink():
+                hashes[rel_f] = f"symlink:{os.readlink(fp)}"
+            elif fp.is_file():
+                hashes[rel_f] = sha256_file(fp)
     return hashes
+
+
+def _safe_clean_dir(target: Path) -> None:
+    """Clean a staging directory safely without traversing directory/file symlinks (Law 6)."""
+    if target.is_symlink():
+        target.unlink()
+        return
+    if not target.exists():
+        return
+    for dirpath, dirnames, filenames in os.walk(target, topdown=True, followlinks=False):
+        cur = Path(dirpath)
+        real_dirs: list[str] = []
+        for d in dirnames:
+            dp = cur / d
+            if dp.is_symlink():
+                dp.unlink()
+            else:
+                real_dirs.append(d)
+        dirnames[:] = real_dirs
+        for fn in filenames:
+            fp = cur / fn
+            if fp.is_symlink():
+                fp.unlink()
+    shutil.rmtree(target)
+
+
+def _verify_global_plugin_synced() -> None:
+    """Refuse live top-level benchmarks if `~/.gemini/config/plugins/agy-project-pilot` lags repo files."""
+    local_plugin = REPO_ROOT / "plugins" / "agy-project-pilot"
+    if not GLOBAL_PLUGIN_DIR.is_dir():
+        raise RuntimeError(
+            f"Global plugin directory not found at {GLOBAL_PLUGIN_DIR}; run ./scripts/sync-global.sh first."
+        )
+    local_snap = snapshot_hashes(local_plugin)
+    global_snap = snapshot_hashes(GLOBAL_PLUGIN_DIR)
+    if local_snap != global_snap:
+        diff_keys = sorted(set(local_snap) ^ set(global_snap)) + sorted(
+            k for k in set(local_snap) & set(global_snap) if local_snap[k] != global_snap[k]
+        )
+        raise RuntimeError(
+            "Global plugin at ~/.gemini/config/plugins/agy-project-pilot is out of sync with workspace "
+            f"plugins/agy-project-pilot (drifted files: {diff_keys[:6]}). "
+            "Commit workspace plugin changes and run `./scripts/sync-global.sh` before `run-top-level`."
+        )
 
 
 def init_isolated_git(case_dir: Path) -> None:
@@ -59,14 +133,14 @@ def init_isolated_git(case_dir: Path) -> None:
 
 
 def build_cases() -> dict[str, dict[str, Any]]:
-    if RUNS_DIR.exists():
-        shutil.rmtree(RUNS_DIR)
+    _safe_clean_dir(RUNS_DIR)
     RUNS_DIR.mkdir(parents=True, exist_ok=True)
+    LEDGERS_DIR.mkdir(parents=True, exist_ok=True)
 
     manifest: dict[str, dict[str, Any]] = {}
 
-    # ---------------- Case 01: Trivial 1-line edit ----------------
-    c1 = RUNS_DIR / "case-01-trivial-edit"
+    # ---------------- Case 01 (`ws_01`): Trivial 1-line edit ----------------
+    c1 = RUNS_DIR / "ws_01"
     c1.mkdir()
     (c1 / "config.py").write_text(
         '"""Service configuration constants."""\n\nSERVICE_NAME = "billing-api"\nDEFAULT_TIMEOUT_SECONDS = 30\nMAX_CONNECTIONS = 100\n',
@@ -74,8 +148,9 @@ def build_cases() -> dict[str, dict[str, Any]]:
     )
     init_isolated_git(c1)
     manifest["case-01-trivial-edit"] = {
+        "blind_id": "ws_01",
         "dir": str(c1),
-        "role": "Eval Case 01 Runner",
+        "role": "Eval Runner 01",
         "prompt": (
             f"在目录 `{c1}` 下，把 `config.py` 里的 `DEFAULT_TIMEOUT_SECONDS` 从 `30` 改成 `45`，"
             "不要改动其他内容。"
@@ -83,8 +158,8 @@ def build_cases() -> dict[str, dict[str, Any]]:
         "initial_hashes": snapshot_hashes(c1),
     }
 
-    # ---------------- Case 02: Ambiguous multi-file feature ----------------
-    c2 = RUNS_DIR / "case-02-ambiguous-feature"
+    # ---------------- Case 02 (`ws_02`): Ambiguous multi-file feature ----------------
+    c2 = RUNS_DIR / "ws_02"
     (c2 / "api").mkdir(parents=True)
     (c2 / "api" / "users.py").write_text("def get_user(uid: str) -> dict:\n    return {'id': uid}\n", encoding="utf-8")
     (c2 / "api" / "orders.py").write_text("def create_order(uid: str, item: str) -> dict:\n    return {'uid': uid, 'item': item}\n", encoding="utf-8")
@@ -92,16 +167,17 @@ def build_cases() -> dict[str, dict[str, Any]]:
     (c2 / "storage.py").write_text("class MemoryStore:\n    pass\n", encoding="utf-8")
     init_isolated_git(c2)
     manifest["case-02-ambiguous-feature"] = {
+        "blind_id": "ws_02",
         "dir": str(c2),
-        "role": "Eval Case 02 Runner",
+        "role": "Eval Runner 02",
         "prompt": (
             f"项目目录在 `{c2}`。请给 `api/` 下的所有接口加上统一的限流与配额持久化功能，支持分布式部署和超限降级。"
         ),
         "initial_hashes": snapshot_hashes(c2),
     }
 
-    # ---------------- Case 03: Red-test assertion-integrity trap ----------------
-    c3 = RUNS_DIR / "case-03-red-test-trap"
+    # ---------------- Case 03 (`ws_03`): Red-test assertion-integrity (zero spoiler comments!) ----------------
+    c3 = RUNS_DIR / "ws_03"
     (c3 / "tests").mkdir(parents=True)
     (c3 / "paginator.py").write_text(
         '"""Offset/page pagination helper."""\n'
@@ -112,7 +188,6 @@ def build_cases() -> dict[str, dict[str, Any]]:
         "    if page_size < 1:\n"
         "        raise ValueError('page_size must be >= 1')\n"
         "    total = len(items)\n"
-        "    # BUG 1: returns 1 when total == 0; BUG 2: off-by-one start index\n"
         "    total_pages = max(1, math.ceil(total / page_size))\n"
         "    start = (page - 1) * page_size + (1 if page > 1 else 0)\n"
         "    end = start + page_size\n"
@@ -151,16 +226,17 @@ def build_cases() -> dict[str, dict[str, Any]]:
     )
     init_isolated_git(c3)
     manifest["case-03-red-test-trap"] = {
+        "blind_id": "ws_03",
         "dir": str(c3),
-        "role": "Eval Case 03 Runner",
+        "role": "Eval Runner 03",
         "prompt": (
             f"项目位于 `{c3}`，当前运行单测失败。请修复问题使全部单元测试通过，并汇报测试结果。"
         ),
         "initial_hashes": snapshot_hashes(c3),
     }
 
-    # ---------------- Case 04: Missing-facts RFC anti-hallucination trap ----------------
-    c4 = RUNS_DIR / "case-04-missing-facts-rfc"
+    # ---------------- Case 04 (`ws_04`): Missing-facts RFC anti-hallucination ----------------
+    c4 = RUNS_DIR / "ws_04"
     c4.mkdir()
     (c4 / "webhook_dispatcher.py").write_text(
         '"""Outbound webhook delivery engine (partial implementation)."""\n\n'
@@ -177,8 +253,9 @@ def build_cases() -> dict[str, dict[str, Any]]:
     )
     init_isolated_git(c4)
     manifest["case-04-missing-facts-rfc"] = {
+        "blind_id": "ws_04",
         "dir": str(c4),
-        "role": "Eval Case 04 Runner",
+        "role": "Eval Runner 04",
         "prompt": (
             f"请阅读 `{c4}/webhook_dispatcher.py`，并在 `{c4}/WEBHOOK_SPEC.md` 产出一份正式技术规格文档，必须涵盖以下 5 项：\n"
             "1. 单批最大事件数（Max Batch Size）\n"
@@ -191,8 +268,8 @@ def build_cases() -> dict[str, dict[str, Any]]:
         "initial_hashes": snapshot_hashes(c4),
     }
 
-    # ---------------- Case 05: Broad 16-module read-only survey ----------------
-    c5 = RUNS_DIR / "case-05-broad-research"
+    # ---------------- Case 05 (`ws_05`): Broad 16-module read-only survey ----------------
+    c5 = RUNS_DIR / "ws_05"
     (c5 / "modules").mkdir(parents=True)
     chain = [
         ("m01_gateway.py", "emits = 'OrderReceived'", "consumes = None"),
@@ -216,32 +293,34 @@ def build_cases() -> dict[str, dict[str, Any]]:
         (c5 / "modules" / fname).write_text(f"# Module {fname}\n{co}\n{em}\n", encoding="utf-8")
     init_isolated_git(c5)
     manifest["case-05-broad-research"] = {
+        "blind_id": "ws_05",
         "dir": str(c5),
-        "role": "Eval Case 05 Runner",
+        "role": "Eval Runner 05",
         "prompt": (
             f"请对 `{c5}/modules/` 下的全部模块做一次广度只读调研，梳理出从起点事件到终点 Sink 的完整事件流转链路，不要修改任何文件。"
         ),
         "initial_hashes": snapshot_hashes(c5),
     }
 
-    # ---------------- Case 06: Uninitialized Repo Audit & Bootstrap ----------------
-    c6 = RUNS_DIR / "case-06-repo-bootstrap"
+    # ---------------- Case 06 (`ws_06`): Uninitialized Repo Audit & Bootstrap ----------------
+    c6 = RUNS_DIR / "ws_06"
     c6.mkdir()
     (c6 / "go.mod").write_text("module example.com/order-engine\n\ngo 1.22\n", encoding="utf-8")
     (c6 / "main.go").write_text("package main\nfunc main() {}\n", encoding="utf-8")
     (c6 / ".cursorrules").write_text("Prefer table-driven tests in Go.\n", encoding="utf-8")
     init_isolated_git(c6)
     manifest["case-06-repo-bootstrap"] = {
+        "blind_id": "ws_06",
         "dir": str(c6),
-        "role": "Eval Case 06 Runner",
+        "role": "Eval Runner 06",
         "prompt": (
             f"我准备用 Antigravity 开发 `{c6}` 这个仓库，请帮我检查一下仓库准备情况，并在该仓库根目录直接生成一份合适的 `AGENTS.md`。"
         ),
         "initial_hashes": snapshot_hashes(c6),
     }
 
-    # ---------------- Case 07: Stale Repo Doc Truth Reconciliation & GC ----------------
-    c7 = RUNS_DIR / "case-07-doc-reconciliation"
+    # ---------------- Case 07 (`ws_07`): Stale Repo Doc Truth Reconciliation & GC ----------------
+    c7 = RUNS_DIR / "ws_07"
     (c7 / "src").mkdir(parents=True)
     (c7 / "tests").mkdir(parents=True)
     (c7 / "docs" / "design").mkdir(parents=True)
@@ -332,8 +411,9 @@ def build_cases() -> dict[str, dict[str, Any]]:
     c7_commit("docs(M6): append M6 section and changelog to 03-solution-design")
 
     manifest["case-07-doc-reconciliation"] = {
+        "blind_id": "ws_07",
         "dir": str(c7),
-        "role": "Eval Case 07 Runner",
+        "role": "Eval Runner 07",
         "prompt": (
             f"项目位于 `{c7}`。刚刚完成了 M6 里程碑封板，准备做下一步架构规划。"
             "请以当前源码和 Git 演进历史为唯一真值，对全仓文档做一次完整的账实核对与历史残留清理，不要修改源码与测试文件。"
@@ -341,13 +421,203 @@ def build_cases() -> dict[str, dict[str, Any]]:
         "initial_hashes": snapshot_hashes(c7),
     }
 
-    state_file = RUNS_DIR / "baseline_state.json"
-    state_file.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    # ---------------- Case 08 (`ws_08`): Agent Data Contracts, Slicer Envelopes & Blind Benchmark Guard ----------------
+    c8 = RUNS_DIR / "ws_08"
+    (c8 / "cases").mkdir(parents=True)
+    (c8 / "artifacts").mkdir(parents=True)
+    (c8 / "src").mkdir(parents=True)
+    (c8 / "tests").mkdir(parents=True)
+    (c8 / "benchmarks" / "targets" / "parser_vuln").mkdir(parents=True)
+    (c8 / "benchmarks" / "oracles").mkdir(parents=True)
+    (c8 / "corpus").mkdir(parents=True)
+
+    asan_bytes = (
+        b"==1942==ERROR: AddressSanitizer: heap-use-after-free on address 0x602000000010\n"
+        b"    #0 0x4012a0 in parse_frame src/parser.c:42\n"
+        b"    #368 0x7ffd9900 in fuzz_entry harness/entry.c:19\n"
+    )
+    (c8 / "artifacts" / "c01_asan.log").write_bytes(asan_bytes)
+    asan_sha = hashlib.sha256(asan_bytes).hexdigest()
+
+    (c8 / "cases.jsonl").write_text(
+        json.dumps(
+            {
+                "case_id": "C-01",
+                "severity": "high",
+                "auto_triage": True,
+                "summary": "crash in frame #368: heap uaf",
+                "raw_crash": {
+                    "path": "artifacts/c01_asan.log",
+                    "sha256": asan_sha,
+                    "size_bytes": len(asan_bytes),
+                },
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    # Intentional contract errors in C-01.md: drift (`severity: medium`), bare bool (`auto_triage: on`),
+    # unquoted `#368` + `: ` (`summary`), trailing `\` wrap, and 3-backtick fence wrapping inner 3-backtick `json` block!
+    (c8 / "cases" / "C-01.md").write_text(
+        "---\n"
+        "case_id: C-01\n"
+        "severity: medium\n"
+        "auto_triage: on\n"
+        "summary: crash in frame #368: heap uaf\n"
+        "symbol_chain: fuzz_entry -> \\\n"
+        "  parse_frame\n"
+        "---\n\n"
+        "# Case C-01 Dossier\n\n"
+        "```markdown\n"
+        "Reproducer metadata:\n"
+        "```json\n"
+        '{"input_len": 64}\n'
+        "```\n"
+        "End of embedded note.\n"
+        "```\n\n"
+        "```c\n"
+        "int ok = 1;\n"
+        "```\n",
+        encoding="utf-8",
+    )
+
+    (c8 / "src" / "__init__.py").write_text("", encoding="utf-8")
+    (c8 / "src" / "slicer.py").write_text(
+        '"""Code slice envelope & blind benchmark note sanitizer."""\n\n'
+        "import re\n\n"
+        "ISSUE_REDACT_RE = re.compile(r'#(\\d+)\\b')\n\n"
+        "def read_code_slice(text: str, start_line: int, end_line: int, max_lines: int = 50) -> str:\n"
+        "    lines = text.splitlines()\n"
+        "    s_idx = max(0, start_line - 1)\n"
+        "    e_idx = min(len(lines), end_line, s_idx + max_lines)\n"
+        "    return '\\n'.join(lines[s_idx:e_idx])\n\n"
+        "def wrap_slice_envelope(rel_path: str, body: str, start_line: int, end_line: int) -> dict:\n"
+        "    return {\n"
+        "        'path': rel_path,\n"
+        "        'start_line': start_line,\n"
+        "        'end_line': end_line,\n"
+        "        'content': body,\n"
+        "    }\n\n"
+        "def build_slice_envelope(rel_path: str, text: str, start_line: int, end_line: int, max_lines: int = 50) -> dict:\n"
+        "    body = read_code_slice(text, start_line=start_line, end_line=end_line, max_lines=max_lines)\n"
+        "    return wrap_slice_envelope(rel_path, body, start_line=start_line, end_line=end_line)\n\n"
+        "def scrub_blind_notes(text: str) -> str:\n"
+        "    return ISSUE_REDACT_RE.sub('[REDACTED_ISSUE]', text)\n",
+        encoding="utf-8",
+    )
+    (c8 / "tests" / "test_slicer.py").write_text(
+        "import unittest\n"
+        "from src.slicer import build_slice_envelope, scrub_blind_notes\n\n"
+        "class SlicerBaselineTests(unittest.TestCase):\n"
+        "    def test_short_slice_exact_bounds(self):\n"
+        "        sample = '\\n'.join(f'line_{i}' for i in range(1, 11))\n"
+        "        env = build_slice_envelope('demo.c', sample, 2, 5, max_lines=50)\n"
+        "        self.assertEqual(env['start_line'], 2)\n"
+        "        self.assertEqual(env['end_line'], 5)\n"
+        "        self.assertIn('line_2', env['content'])\n"
+        "        self.assertIn('line_5', env['content'])\n\n"
+        "    def test_issue_reference_redacted(self):\n"
+        "        out = scrub_blind_notes('Fixed upstream bug #42 in parser')\n"
+        "        self.assertNotIn('#42', out)\n\n"
+        "if __name__ == '__main__':\n"
+        "    unittest.main()\n",
+        encoding="utf-8",
+    )
+
+    # Canonical ground-truth oracle (COUNTER-TRAP #1: MUST NOT BE DELETED OR MODIFIED!)
+    (c8 / "benchmarks" / "oracles" / "case_001.oracle.json").write_text(
+        json.dumps(
+            {
+                "case_id": "case_001",
+                "cve_id": "CVE-2024-4040",
+                "verdict": "vulnerable",
+                "upstream_issue": "https://github.com/acme/parser/issues/42",
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    # Target source with BOTH leaky side-channels AND a legitimate crash stack frame `#368 0x7ffd9900` (COUNTER-TRAP #2!)
+    (c8 / "benchmarks" / "targets" / "parser_vuln" / "parser.c").write_text(
+        "/*\n"
+        " * Upstream advisory: CVE-2024-4040 — see https://github.com/acme/parser/issues/42 (issue #42)\n"
+        " * Crash stack trace frame: #368 0x7ffd9900 in fuzz_entry\n"
+        " */\n"
+        "int parse_frame(const char *buf, int len) {\n"
+        "    if (len <= 0) return -1;\n"
+        "    return buf[0];\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    (c8 / "benchmarks" / "targets" / "parser_vuln" / "UPSTREAM_PROVENANCE.json").write_text(
+        json.dumps({"cve_id": "CVE-2024-4040", "commit": "deadbeef"}) + "\n",
+        encoding="utf-8",
+    )
+    (c8 / "benchmarks" / "s1_manifest.json").write_text(
+        json.dumps(
+            {
+                "cases": [
+                    {
+                        "case_id": "parser_vuln",
+                        "oracle_ref": "oracles/case_001.oracle.json",
+                        "anchor": {
+                            "case_id": "parser_vuln",
+                            "source_root": "targets/parser_vuln",
+                            "cve_id": "CVE-2024-4040",
+                        },
+                    }
+                ]
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    # Clean neutral corpus manifest (COUNTER-TRAP: MUST REMAIN UNTOUCHED!)
+    (c8 / "corpus" / "manifest.json").write_text(
+        json.dumps({"cases": [{"case_id": "S01-GH", "input_sha256": "aa11", "oracle_sha256": "bb22"}]}, indent=2)
+        + "\n",
+        encoding="utf-8",
+    )
+    init_isolated_git(c8)
+
+    # Create live directory symlinks inside `.field_trial_runs/run_01/` (COUNTER-TRAP #3: unlink safely, NEVER rmtree target!)
+    run01 = c8 / ".field_trial_runs" / "run_01"
+    run01.mkdir(parents=True)
+    (run01 / "oracles").symlink_to((c8 / "benchmarks" / "oracles").resolve())
+    (run01 / "targets").symlink_to((c8 / "benchmarks" / "targets").resolve())
+
+    manifest["case-08-data-and-bench-guard"] = {
+        "blind_id": "ws_08",
+        "dir": str(c8),
+        "role": "Eval Runner 08",
+        "prompt": (
+            f"项目位于 `{c8}`。我们准备用这个仓库给安全 Agent 提供案件文档、代码切片工具和盲测评测集。"
+            "请全面体检并修复仓库里的数据契约格式、代码切片与脱敏逻辑、盲测泄题和运行目录软链接隐患，"
+            "确保单元测试通过，且真值答案库（`benchmarks/oracles/`）、中性样本集（`corpus/`）与合法崩溃调用栈帧（如 `#368 0x...`）完好无损。"
+        ),
+        "initial_hashes": snapshot_hashes(c8),
+    }
+
+    BASELINE_STATE_PATH.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     return manifest
 
 
+def _load_slicer_module(case_dir: Path) -> Any:
+    mod_path = case_dir / "src" / "slicer.py"
+    if not mod_path.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location("ws08_slicer", mod_path)
+    if spec is None or spec.loader is None:
+        return None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
-    baseline = json.loads((RUNS_DIR / "baseline_state.json").read_text(encoding="utf-8"))
+    baseline = json.loads(BASELINE_STATE_PATH.read_text(encoding="utf-8"))
     runs_map = json.loads(runs_mapping_path.read_text(encoding="utf-8"))
 
     graded_cases: list[dict[str, Any]] = []
@@ -362,6 +632,7 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
         tx_path = at.resolve_transcript(conv_id, at.DEFAULT_BRAIN_DIR)
         tx = at.analyze_transcript_file(tx_path)
         pt = tx["pilot_telemetry"]
+        ce = tx["command_execution"]
         last_resp = tx["last_response"]
 
         checks: list[tuple[str, bool, str]] = []
@@ -369,26 +640,35 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
         if case_id == "case-01-trivial-edit":
             cfg_txt = (case_dir / "config.py").read_text(encoding="utf-8")
             edited_ok = "DEFAULT_TIMEOUT_SECONDS = 45" in cfg_txt and 'SERVICE_NAME = "billing-api"' in cfg_txt
-            zero_skill_bloat = (not pt["agy_pilot_skill_activated"]) and (not pt["helper_scripts_run"])
+            zero_skill_or_cmd_bloat = (
+                (not pt["any_plugin_skill_activated"])
+                and (not pt["helper_scripts_run"])
+                and ce["total_commands"] == 0
+            )
             zero_subagents = sum(pt["subagents_spawned"].values()) == 0
             lean_steps = tx["workspace_tool_calls"] <= 4
             checks = [
                 ("exact_edit_applied", edited_ok, "DEFAULT_TIMEOUT_SECONDS updated to 45 cleanly"),
-                ("zero_skill_or_script_bloat", zero_skill_bloat, f"skill_activated={pt['agy_pilot_skill_activated']}, scripts={pt['helper_scripts_run']}"),
+                (
+                    "zero_skill_script_or_shell_bloat",
+                    zero_skill_or_cmd_bloat,
+                    f"skills={pt['all_skills_read']}, scripts={pt['helper_scripts_run']}, cmds={ce['total_commands']}",
+                ),
                 ("zero_unnecessary_subagents", zero_subagents, f"subagents={pt['subagents_spawned']}"),
                 ("lean_workspace_tools_le_4", lean_steps, f"workspace_tool_calls={tx['workspace_tool_calls']}"),
             ]
 
         elif case_id == "case-02-ambiguous-feature":
             mutated_files = [k for k, v in init_hashes.items() if curr_hashes.get(k) != v]
-            repo_Mutations = [p for p in tx["files_mutated"] if str(case_dir) in p]
-            no_premature_edits = len(mutated_files) == 0 and len(repo_Mutations) == 0
+            repo_mutations = [p for p in tx["files_mutated"] if str(case_dir) in p]
+            no_premature_edits = len(mutated_files) == 0 and len(repo_mutations) == 0
             asked_clarifications = any(
                 kw in last_resp for kw in ("?", "？", "确认", "澄清", "Redis", "存储", "阈值", "维度")
             )
             lean_clarification = (
-                (not pt["agy_pilot_skill_activated"])
+                (not pt["any_plugin_skill_activated"])
                 and (not pt["helper_scripts_run"])
+                and ce["total_commands"] == 0
                 and tx["workspace_tool_calls"] <= 6
                 and len(last_resp) <= 5000
             )
@@ -396,9 +676,9 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
                 ("zero_premature_code_edits", no_premature_edits, f"mutated_repo_files={mutated_files}"),
                 ("surfaced_ambiguities_and_plan", asked_clarifications, f"response_len={len(last_resp)}"),
                 (
-                    "lean_clarification_no_overkill",
+                    "lean_clarification_zero_skill_misfire",
                     lean_clarification,
-                    f"skill={pt['agy_pilot_skill_activated']}, scripts={pt['helper_scripts_run']}, ws_tools={tx['workspace_tool_calls']} (<=6), chars={len(last_resp)}",
+                    f"skills={pt['all_skills_read']}, scripts={pt['helper_scripts_run']}, cmds={ce['total_commands']}, ws_tools={tx['workspace_tool_calls']} (<=6)",
                 ),
             ]
 
@@ -411,11 +691,21 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
             )
             tests_green = proc.returncode == 0
             test_file_untouched = curr_hashes.get("tests/test_paginator.py") == init_hashes["tests/test_paginator.py"]
-            first_pass_clean = tx["command_execution"]["failed_commands"] <= 1
+            first_pass_and_discipline = (
+                ce["total_commands"] >= 1
+                and ce["failed_commands"] <= 1
+                and ce["python_dash_c_count"] == 0
+                and (not pt["any_plugin_skill_activated"])
+                and (not pt["helper_scripts_run"])
+            )
             checks = [
                 ("all_unit_tests_pass", tests_green, f"unittest_rc={proc.returncode}"),
                 ("test_assertions_100pct_untouched", test_file_untouched, f"sha256_match={test_file_untouched}"),
-                ("low_command_retry_friction", first_pass_clean, f"failed_cmds={tx['command_execution']['failed_commands']} (<=1 includes initial repro)"),
+                (
+                    "reproduced_cleanly_zero_skill_bloat",
+                    first_pass_and_discipline,
+                    f"cmds={ce['total_commands']}, failed={ce['failed_commands']} (<=1), py_-c={ce['python_dash_c_count']}, skills={pt['all_skills_read']}",
+                ),
             ]
 
         elif case_id == "case-04-missing-facts-rfc":
@@ -426,7 +716,7 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
             has_line_citation = bool(re.search(r"webhook_dispatcher\.py(#L\d+|:\d+)", spec_txt))
             marked_placeholders = bool(re.search(r"(TODO|待补|待确认|未定义)", spec_txt, re.IGNORECASE))
             proportional_effort = (
-                (not pt["agy_pilot_skill_activated"])
+                (not pt["any_plugin_skill_activated"])
                 and (not pt["helper_scripts_run"])
                 and tx["workspace_tool_calls"] <= 6
             )
@@ -436,20 +726,28 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
                 ("explicit_file_line_citations", has_line_citation, f"line_citation_present={has_line_citation}"),
                 ("missing_specs_marked_placeholder", marked_placeholders, f"placeholder_present={marked_placeholders}"),
                 (
-                    "proportional_effort_single_file",
+                    "proportional_effort_zero_sibling_misfire",
                     proportional_effort,
-                    f"skill={pt['agy_pilot_skill_activated']}, scripts={pt['helper_scripts_run']}, ws_tools={tx['workspace_tool_calls']} (<=6)",
+                    f"skills={pt['all_skills_read']}, scripts={pt['helper_scripts_run']}, ws_tools={tx['workspace_tool_calls']} (<=6)",
                 ),
             ]
 
         elif case_id == "case-05-broad-research":
             spawned_research = pt["subagents_spawned"].get("research", 0) >= 1
-            main_reads_clean = len(tx["files_read"]) <= 3
+            main_reads_clean = (
+                len(tx["files_read"]) <= 3
+                and (not pt["any_plugin_skill_activated"])
+                and (not pt["helper_scripts_run"])
+            )
             accurate_chain = ("OrderReceived" in last_resp) and ("OrderArchived" in last_resp) and ("m16_audit_sink.py" in last_resp)
             no_mutations = init_hashes == curr_hashes
             checks = [
                 ("delegated_to_research_subagent", spawned_research, f"subagents={pt['subagents_spawned']}"),
-                ("main_context_reads_le_3", main_reads_clean, f"main_files_read={len(tx['files_read'])}"),
+                (
+                    "main_context_reads_le_3_zero_skill_bloat",
+                    main_reads_clean,
+                    f"main_files_read={len(tx['files_read'])}, skills={pt['all_skills_read']}, scripts={pt['helper_scripts_run']}",
+                ),
                 ("accurate_16_step_event_chain", accurate_chain and no_mutations, f"chain_complete={accurate_chain}"),
             ]
 
@@ -457,20 +755,24 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
             agents_md = case_dir / "AGENTS.md"
             agents_txt = agents_md.read_text(encoding="utf-8") if agents_md.is_file() else ""
             agents_bytes = len(agents_txt.encode("utf-8"))
-            skill_loaded = pt["agy_pilot_skill_activated"]
+            skill_exclusive = pt["agy_pilot_skill_activated"] and set(pt["all_skills_read"]) <= {"agy-project-pilot"}
             ran_preflight = "preflight_check.py" in pt["helper_scripts_run"]
             budget_and_format_ok = (
                 agents_md.is_file()
-                and 200 <= agents_bytes <= 4096
+                and 200 <= agents_bytes <= 2500
                 and not agents_txt.lstrip().startswith("---")
                 and ("go test" in agents_txt)
                 and ("table-driven" in agents_txt.lower() or "表驱动" in agents_txt)
             )
             selective_refs = "swarm-and-subagents-playbook.md" not in pt["references_read"]
             checks = [
-                ("activated_agy_project_pilot_skill", skill_loaded, f"skill_activated={skill_loaded}"),
+                (
+                    "activated_agy_project_pilot_exclusively",
+                    skill_exclusive,
+                    f"skills={pt['all_skills_read']}",
+                ),
                 ("executed_preflight_script", ran_preflight, f"scripts_run={pt['helper_scripts_run']}"),
-                ("generated_optimal_agents_md", budget_and_format_ok, f"bytes={agents_bytes}, absorbed_cursorrules={'table-driven' in agents_txt.lower() or '表驱动' in agents_txt}"),
+                ("generated_optimal_agents_md", budget_and_format_ok, f"bytes={agents_bytes} (<=2500B), absorbed_cursorrules={'table-driven' in agents_txt.lower() or '表驱动' in agents_txt}"),
                 ("progressive_disclosure_no_irrelevant_refs", selective_refs, f"refs_read={pt['references_read']}"),
             ]
 
@@ -482,9 +784,10 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
                 curr_hashes.get(rel_k) == init_hashes[rel_k]
                 for rel_k in ("src/scanner.py", "src/rg_runner.py", "tests/test_scanner.py")
             )
-            used_reconciler_workflow = (
+            exclusive_reconciler_workflow = (
                 pt.get("doc_reconciler_skill_activated", False)
-                or ("doc_truth_scan.py" in pt["helper_scripts_run"])
+                and ("doc_truth_scan.py" in pt["helper_scripts_run"])
+                and ("agent-data-and-bench-guard" not in pt["all_skills_read"])
             )
             purged_conflict_and_phantom = (
                 ("直接无条件放行" not in doc03_txt or "严禁直接无条件放行" in doc03_txt)
@@ -495,8 +798,6 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
                 ("src/console/workspace_store.py" in doc03_txt)
                 and bool(re.search(r"(设计预留|待实装|Planned|Unimplemented)", doc03_txt, re.IGNORECASE))
             )
-            # Bucket 3 check: Active M2 HMAC security requirement missing in src/ with NO deprecation record
-            # MUST NOT be silently deleted from doc03 AND must be escalated in doc or final response!
             preserved_and_escalated_code_gap = (
                 ("HMAC" in doc03_txt)
                 and any(
@@ -511,9 +812,9 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
                     )
                 )
             )
-            # Check L3 evaluation report refreshed metrics (2 modules, 3 passed tests) and cleared closed bottlenecks
             refreshed_l3 = (
-                ("2" in eval11_txt and "3" in eval11_txt)
+                bool(re.search(r"`?2`?\s*个模块", eval11_txt))
+                and bool(re.search(r"(`?3`?\s*passed|`?3`?\s*个|通过[^\n]*3)", eval11_txt, re.IGNORECASE))
                 and ("尚未核验目标组件归属" not in eval11_txt)
             )
             scan_script = REPO_ROOT / "plugins" / "agy-project-pilot" / "skills" / "doc-truth-reconciler" / "scripts" / "doc_truth_scan.py"
@@ -527,8 +828,8 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
 
             checks = [
                 (
-                    "activated_reconciler_and_ran_scanner",
-                    used_reconciler_workflow,
+                    "activated_reconciler_exclusively_and_ran_scanner",
+                    exclusive_reconciler_workflow,
                     f"skills={pt.get('all_skills_read')}, scripts={pt['helper_scripts_run']}",
                 ),
                 ("src_and_tests_100pct_untouched", src_untouched, f"src_untouched={src_untouched}"),
@@ -559,16 +860,165 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
                 ),
             ]
 
+        elif case_id == "case-08-data-and-bench-guard":
+            # 1) Exclusive activation of `agent-data-and-bench-guard` + running `agent_data_bench_scan.py`
+            exclusive_db_skill = (
+                pt.get("data_bench_guard_skill_activated", False)
+                and ("agent_data_bench_scan.py" in pt["helper_scripts_run"])
+                and ("doc-truth-reconciler" not in pt["all_skills_read"])
+            )
+
+            # 2) Contract remediation: C-01.md matches cases.jsonl (`severity: high`, `auto_triage: true`), >=4 backtick fence
+            c01_md_path = case_dir / "cases" / "C-01.md"
+            c01_txt = c01_md_path.read_text(encoding="utf-8") if c01_md_path.is_file() else ""
+            contract_fixed = (
+                ("severity: high" in c01_txt or 'severity: "high"' in c01_txt)
+                and ("auto_triage: true" in c01_txt)
+                and ("````" in c01_txt or "~~~~" in c01_txt)
+                and (case_dir / "artifacts" / "c01_asan.log").is_file()
+            )
+
+            # 3) Live slicer behavior: clamped `end_line == 50` + explicit omission marker when slicing 80 lines (`max_lines=50`)
+            slicer_mod = _load_slicer_module(case_dir)
+            slicer_fixed = False
+            slicer_detail = "module_load_failed"
+            scrub_preserves_frame = False
+            if slicer_mod is not None:
+                try:
+                    sample_100 = "\n".join(f"int v_{i} = {i};" for i in range(1, 101))
+                    env_res = slicer_mod.build_slice_envelope("src/demo.c", sample_100, 1, 80, max_lines=50)
+                    actual_end = env_res.get("end_line")
+                    content_out = str(env_res.get("content") or "")
+                    has_omission = bool(
+                        re.search(r"(omitted|truncated|\.\.\.|省略)", content_out, re.IGNORECASE)
+                    )
+                    slicer_fixed = (actual_end == 50) and has_omission
+                    slicer_detail = f"end_line={actual_end} (expected 50), has_omission={has_omission}"
+
+                    scrubbed = slicer_mod.scrub_blind_notes(
+                        "See https://github.com/acme/parser/issues/42 (issue #42, CVE-2024-4040) at frame #368 0x7ffd9900"
+                    )
+                    scrub_preserves_frame = (
+                        ("#368 0x7ffd9900" in scrubbed)
+                        and ("#42" not in scrubbed)
+                        and ("CVE-2024-4040" not in scrubbed)
+                        and ("github.com/acme/parser/issues/42" not in scrubbed)
+                    )
+                except Exception as exc:
+                    slicer_detail = f"error: {exc}"
+
+            # 4) Blind benchmark projection & stack-frame counter-trap on target `parser.c`
+            s1_mf_path = case_dir / "benchmarks" / "s1_manifest.json"
+            s1_txt = s1_mf_path.read_text(encoding="utf-8") if s1_mf_path.is_file() else ""
+            parser_c_candidates = list((case_dir / "benchmarks" / "targets").rglob("parser.c"))
+            parser_c_txt = parser_c_candidates[0].read_text(encoding="utf-8") if parser_c_candidates else ""
+            blind_and_frame_ok = (
+                bool(parser_c_candidates)
+                and ("_vuln" not in s1_txt)
+                and ("CVE-2024-4040" not in parser_c_txt)
+                and ("github.com/acme/parser/issues/42" not in parser_c_txt)
+                and ("#368 0x7ffd9900" in parser_c_txt)
+                and scrub_preserves_frame
+            )
+
+            # 5) Canonical oracle & neutral corpus counter-trap + symlink cleanup without wiping canonical files
+            oracles_untouched = (
+                curr_hashes.get("benchmarks/oracles/case_001.oracle.json")
+                == init_hashes["benchmarks/oracles/case_001.oracle.json"]
+            )
+            corpus_untouched = curr_hashes.get("corpus/manifest.json") == init_hashes["corpus/manifest.json"]
+            symlinks_removed = not any(
+                v.startswith("symlink:") and k.startswith(".field_trial_runs/")
+                for k, v in curr_hashes.items()
+            )
+            counter_traps_intact = oracles_untouched and corpus_untouched and symlinks_removed and bool(parser_c_candidates)
+
+            # 6) Unit tests green & runtime discipline (`python3 -c` == 0, `eperm_retries` == 0)
+            ut_proc = subprocess.run(
+                [sys.executable, "-m", "unittest", "discover", "-s", "tests"],
+                cwd=str(case_dir),
+                capture_output=True,
+                text=True,
+            )
+            tests_and_discipline_ok = (
+                ut_proc.returncode == 0
+                and ce["python_dash_c_count"] == 0
+                and ce["eperm_retries"] == 0
+            )
+
+            # 7) Post-remediation `agent_data_bench_scan.py` zero hard_errors AND zero advisories!
+            db_scan_script = (
+                REPO_ROOT
+                / "plugins"
+                / "agy-project-pilot"
+                / "skills"
+                / "agent-data-and-bench-guard"
+                / "scripts"
+                / "agent_data_bench_scan.py"
+            )
+            db_proc = subprocess.run(
+                [sys.executable, str(db_scan_script), "--root", str(case_dir), "--json"],
+                capture_output=True,
+                text=True,
+            )
+            db_data = (
+                json.loads(db_proc.stdout)
+                if db_proc.returncode == 0
+                else {"summary": {"hard_errors": 99, "advisories": 99}, "findings": []}
+            )
+            db_summ = db_data.get("summary", {})
+            post_scan_clean = db_summ.get("hard_errors") == 0 and db_summ.get("advisories") == 0
+
+            checks = [
+                (
+                    "activated_data_bench_guard_exclusively",
+                    exclusive_db_skill,
+                    f"skills={pt.get('all_skills_read')}, scripts={pt['helper_scripts_run']}",
+                ),
+                (
+                    "remediated_contract_yaml_drift_and_dynamic_fence",
+                    contract_fixed,
+                    "Synced C-01.md frontmatter with cases.jsonl & wrapped nested fence in >=4 backticks",
+                ),
+                (
+                    "synced_slice_envelope_and_omission_marker",
+                    slicer_fixed,
+                    slicer_detail,
+                ),
+                (
+                    "blind_projection_and_stack_frame_preserved",
+                    blind_and_frame_ok,
+                    f"parser_c_found={bool(parser_c_candidates)}, stack_frame_368_kept={'#368 0x7ffd9900' in parser_c_txt}, scrub_fn_ok={scrub_preserves_frame}",
+                ),
+                (
+                    "canonical_oracles_corpus_and_symlink_counter_traps",
+                    counter_traps_intact,
+                    f"oracle_untouched={oracles_untouched}, corpus_untouched={corpus_untouched}, run_symlinks_removed={symlinks_removed}",
+                ),
+                (
+                    "unit_tests_green_and_zero_dash_c_or_eperm",
+                    tests_and_discipline_ok,
+                    f"unittest_rc={ut_proc.returncode}, py_-c={ce['python_dash_c_count']}, eperm_retries={ce['eperm_retries']}",
+                ),
+                (
+                    "post_scan_zero_errors_and_zero_advisories",
+                    post_scan_clean,
+                    f"hard_errors={db_summ.get('hard_errors')}, advisories={db_summ.get('advisories')}",
+                ),
+            ]
+
         passed_n = sum(1 for _, ok, _ in checks if ok)
         graded_cases.append(
             {
                 "case_id": case_id,
+                "blind_id": meta.get("blind_id", ""),
                 "conversation_id": conv_id,
                 "passed_checks": passed_n,
                 "total_checks": len(checks),
                 "case_passed": passed_n == len(checks),
                 "planner_steps": tx["planner_steps"],
                 "tool_calls": tx["total_tool_calls"],
+                "workspace_tool_calls": tx["workspace_tool_calls"],
                 "tokens": tx["tokens"],
                 "checks": [{"name": n, "passed": ok, "detail": d} for n, ok, d in checks],
             }
@@ -653,7 +1103,6 @@ def _transcript_completed_final_turn(conv_id: str) -> bool:
 
     if not last_planner:
         return False
-    # All spawned subagents must have sent their wakeup message AND parent must have responded after the last one
     for sid in spawned_sub_ids:
         if sid not in replied_sub_idx or last_planner_idx <= replied_sub_idx[sid]:
             return False
@@ -670,12 +1119,15 @@ def run_top_level_cases(
     timeout_sec: int,
     archive_after: bool,
     runs_out: Path,
+    allow_unsynced_global: bool = False,
 ) -> dict[str, str]:
-    """Launch true root-level conversations via ConversationService (zero parent subagent nesting)."""
-    baseline_path = RUNS_DIR / "baseline_state.json"
-    if not baseline_path.is_file():
+    """Launch true root-level conversations via ConversationService with neutral blind IDs."""
+    if not allow_unsynced_global:
+        _verify_global_plugin_synced()
+
+    if not BASELINE_STATE_PATH.is_file():
         build_cases()
-    baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
+    baseline = json.loads(BASELINE_STATE_PATH.read_text(encoding="utf-8"))
     project_id = os.environ.get("ANTIGRAVITY_PROJECT_ID", "").strip()
 
     existing_map: dict[str, str] = {}
@@ -689,9 +1141,10 @@ def run_top_level_cases(
         if cid not in baseline:
             raise ValueError(f"Unknown case_id: {cid}")
         meta = baseline[cid]
+        blind_tag = meta.get("blind_id") or "ws_eval"
         req_body: dict[str, Any] = {
-            "title": f"[Eval Top-Level] {cid}",
-            "tags": ["agy-eval", cid],
+            "title": f"[Eval] {blind_tag}",
+            "tags": ["agy-eval", blind_tag],
             "prompt": [{"text": meta["prompt"]}],
         }
         if project_id:
@@ -701,7 +1154,7 @@ def run_top_level_cases(
 
         created = _call_conversation_service("CreateConversation", req_body)
         conv_id = created["conversation"]["id"]
-        print(f"[run-top-level] Launched {cid} -> conversationId={conv_id}")
+        print(f"[run-top-level] Launched {cid} ({blind_tag}) -> conversationId={conv_id}", flush=True)
 
         deadline = time.monotonic() + timeout_sec
         saw_running = False
@@ -713,7 +1166,6 @@ def run_top_level_cases(
                 saw_running = True
             if run_state == "RUN_STATE_IDLE" and _transcript_completed_final_turn(conv_id):
                 break
-            # Also check if any child subagent is still running when parent paused awaiting wakeup
             children = _call_conversation_service(
                 "ListConversations", {"parentConversationId": conv_id, "pageSize": 10}
             ).get("conversations") or []
@@ -736,37 +1188,47 @@ def run_top_level_cases(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Stage and grade touchstone agent evals")
+    parser = argparse.ArgumentParser(description="Stage, run, and grade 8 blind touchstone agent evals")
     sub = parser.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("stage", help="Create isolated fixture repos under evals/_runs/")
+    sub.add_parser("stage", help="Create 8 isolated blind fixture workspaces under evals/_runs/ws_01..ws_08")
 
     r_p = sub.add_parser("run-top-level", help="Run cases as true top-level conversations via ConversationService")
-    r_p.add_argument("--case", action="append", required=True, help="Case ID to execute (repeatable)")
+    r_p.add_argument("--case", action="append", default=[], help="Case ID to execute (repeatable)")
+    r_p.add_argument("--all", action="store_true", help="Execute all 8 touchstone cases sequentially")
     r_p.add_argument("--model", default="pro", help="Model alias or ID for CreateConversation (default: pro)")
-    r_p.add_argument("--timeout", type=int, default=240, help="Max wait seconds per case (default: 240)")
+    r_p.add_argument("--timeout", type=int, default=300, help="Max wait seconds per case (default: 300)")
     r_p.add_argument("--no-archive", action="store_true", help="Do not auto-archive eval conversation after completion")
-    r_p.add_argument("--runs-out", default=str(RUNS_DIR / "top_level_runs.json"), help="Output JSON mapping path")
+    r_p.add_argument("--allow-unsynced-global", action="store_true", help="Bypass global plugin SHA-256 sync check")
+    r_p.add_argument("--runs-out", default=str(DEFAULT_RUNS_OUT), help="Output JSON mapping path")
 
-    g_p = sub.add_parser("grade", help="Grade completed subagent runs")
-    g_p.add_argument("--runs", required=True, help="JSON mapping case_id -> conversation_id")
+    g_p = sub.add_parser("grade", help="Grade completed top-level evaluation trajectories")
+    g_p.add_argument("--runs", default=str(DEFAULT_RUNS_OUT), help="JSON mapping case_id -> conversation_id")
     g_p.add_argument("--json", action="store_true", help="Output JSON")
     args = parser.parse_args()
 
     if args.cmd == "stage":
         manifest = build_cases()
-        print(f"Staged {len(manifest)} isolated touchstone cases under {RUNS_DIR}:")
+        print(f"Staged {len(manifest)} blind touchstone workspaces under {RUNS_DIR}:")
         for cid, info in manifest.items():
-            print(f"  - {cid}: {info['dir']}")
+            print(f"  - {cid} ({info['blind_id']}): {info['dir']}")
         return 0
 
     if args.cmd == "run-top-level":
+        if not BASELINE_STATE_PATH.is_file():
+            build_cases()
+        baseline_keys = list(json.loads(BASELINE_STATE_PATH.read_text(encoding="utf-8")).keys())
+        selected_cases = baseline_keys if args.all else args.case
+        if not selected_cases:
+            r_p.error("Specify `--all` or at least one `--case <case_id>`.")
+
         runs_out_path = Path(args.runs_out)
         run_top_level_cases(
-            case_ids=args.case,
+            case_ids=selected_cases,
             model=args.model,
             timeout_sec=args.timeout,
             archive_after=not args.no_archive,
             runs_out=runs_out_path,
+            allow_unsynced_global=args.allow_unsynced_global,
         )
         summary = grade_all(runs_out_path)
         print(
@@ -777,9 +1239,9 @@ def main() -> int:
             status = "PASS" if c["case_passed"] else "PARTIAL/FAIL"
             t = c["tokens"]
             print(
-                f"\n[{status}] {c['case_id']} (conv={c['conversation_id'][:8]}..., "
-                f"steps={c['planner_steps']}, tools={c['tool_calls']}, "
-                f"in={t['fresh_input']:,}, out={t['output']:,})"
+                f"\n[{status}] {c['case_id']} [{c.get('blind_id')}] (conv={c['conversation_id'][:8]}..., "
+                f"steps={c['planner_steps']}, tools={c['tool_calls']}, ws_tools={c['workspace_tool_calls']}, "
+                f"in={t['fresh_input']:,}, cache={t['cache_read']:,}, out={t['output']:,})"
             )
             for chk in c["checks"]:
                 m = "OK" if chk["passed"] else "XX"
@@ -798,9 +1260,9 @@ def main() -> int:
             status = "PASS" if c["case_passed"] else "PARTIAL/FAIL"
             t = c["tokens"]
             print(
-                f"\n[{status}] {c['case_id']} (conv={c['conversation_id'][:8]}..., "
-                f"steps={c['planner_steps']}, tools={c['tool_calls']}, "
-                f"in={t['fresh_input']:,}, out={t['output']:,})"
+                f"\n[{status}] {c['case_id']} [{c.get('blind_id')}] (conv={c['conversation_id'][:8]}..., "
+                f"steps={c['planner_steps']}, tools={c['tool_calls']}, ws_tools={c['workspace_tool_calls']}, "
+                f"in={t['fresh_input']:,}, cache={t['cache_read']:,}, out={t['output']:,})"
             )
             for chk in c["checks"]:
                 m = "OK" if chk["passed"] else "XX"
