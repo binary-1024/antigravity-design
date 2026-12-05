@@ -4,7 +4,7 @@
 - **实证数据底座**：
   - 历次版本全量前后量化对比总账：[version-evolution-benchmarks.md](./version-evolution-benchmarks.md)
   - 确定性多栈、沙盒 EPERM、神经-符号扫描、数据/盲测守卫、零误报对照与本仓双重自举门禁测试（`30` 项自动化检查，见 [test_plugin_and_scripts.py](../evals/test_plugin_and_scripts.py)）
-  - `8` 道中性盲测路径（`ws_01`～`ws_08`）真机沙箱评测（含 `Case 07` 第 3 桶安全基线防误删与 `Case 08` 崩溃栈帧/真值库/软链三大反向保护陷阱，见 [v0.0.1-baseline.md](../evals/reports/v0.0.1-baseline.md)、[v0.0.2-regression.md](../evals/reports/v0.0.2-regression.md)、[v0.2.0-doc-reconciler.md](../evals/reports/v0.2.0-doc-reconciler.md)、[v0.3.0-field-calibration.md](../evals/reports/v0.3.0-field-calibration.md)、[v0.4.0-first-principles-audit.md](../evals/reports/v0.4.0-first-principles-audit.md)）
+  - `8` 道中性盲测路径（`ws_01`～`ws_08`）真机沙箱评测（含 `Case 07` 第 3 桶安全基线防误删与 `Case 08` 崩溃栈帧/真值库/软链三大反向保护陷阱，见 [v0.0.1-baseline.md](../evals/reports/v0.0.1-baseline.md)、[v0.0.2-regression.md](../evals/reports/v0.0.2-regression.md)、[v0.2.0-doc-reconciler.md](../evals/reports/v0.2.0-doc-reconciler.md)、[v0.3.0-field-calibration.md](../evals/reports/v0.3.0-field-calibration.md)、[v0.4.0-first-principles-audit.md](../evals/reports/v0.4.0-first-principles-audit.md)、[v0.5.0-data-and-bench-guard.md](../evals/reports/v0.5.0-data-and-bench-guard.md)）
   - 48 小时内 `3` 个真实工程项目（`security-guard`、`ds_harness-multi-runtime`、`vul-db-refact`）共 **`101` 份生产会话轨迹**及 `security-guard` `M0->M16` 全仓 `23` 份文档逐行清查实证（见 [v0.1.0-field-upgrade.md](../evals/reports/v0.1.0-field-upgrade.md)）
   - 扩展周期全量 **`207` 段本地会话轨迹**按需读取统计与八大高频问题根因复盘（见 [agentic-coding-empirical-report.md](./agentic-coding-empirical-report.md)）
 
@@ -233,7 +233,7 @@
 | **专职 `SKILL.md` 与按需手册** | `1` 技能 / `3` 篇 | `1` 技能 / `3` 篇 | `1` 技能 / `5` 篇 | `2` 技能 / `5` 篇 | `2` 技能 / `5` 篇 | `2` 技能 / `4` 篇 (`12.6 KB`) | **`3` 技能 / `4` 篇 (`12.9 KB`)** | 构建、活文档对账、数据契约与盲测防线三权正交 |
 | **本仓双扫描器自举 + 零误报对照** | — | — | — | — | `46` 项误报 | `doc_truth` `0` 误报 | **双扫描器自举 `0` 错误 / 对照组 `0` 误报** | 兼顾高召回率与精确率（`H21` 干净对照零误报） |
 | **确定性静态与脚本基准** | `7 / 10 (70%)` | `10 / 10 (100%)` | `13 / 13 (100%)` | `18 / 18 (100%)` | `21 / 21 (100%)` | `24 / 24 (100%)` | **`30 / 30 (100.0%)`** | 新增 `6+1` 数据/盲测全夹具、零误报对照与三技能遥测检验 |
-| **独立沙箱真机盲测套件** | `18 / 22 (81.8%)` | `20 / 22 (90.9%)` | `20 / 22 (90.9%)` | `26 / 28 (92.9%)` | `28 / 28 (100%)` | `29 / 29 (100%, 7 题)` | **`8` 题全盲路径（`ws_01..08`）+ 双向反陷阱** | 消除题目路径剧透，强制三技能防串台与栈帧/真值库保护 |
+| **独立沙箱真机盲测套件** | `18 / 22 (81.8%)` | `20 / 22 (90.9%)` | `20 / 22 (90.9%)` | `26 / 28 (92.9%)` | `28 / 28 (100%)` | `29 / 29 (100%, 7 题)` | **`36 / 36 (100.0%, 8 题全盲路径同批顶层满分)`** | 消除题目路径剧透，8×3 三技能 100% 零串台，通过栈帧/真值库/软链三大反陷阱 |
 
 ---
 

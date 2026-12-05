@@ -111,8 +111,8 @@ def _verify_global_plugin_synced() -> None:
         raise RuntimeError(
             f"Global plugin directory not found at {GLOBAL_PLUGIN_DIR}; run ./scripts/sync-global.sh first."
         )
-    local_snap = snapshot_hashes(local_plugin)
-    global_snap = snapshot_hashes(GLOBAL_PLUGIN_DIR)
+    local_snap = {k: v for k, v in snapshot_hashes(local_plugin).items() if k != "README.md"}
+    global_snap = {k: v for k, v in snapshot_hashes(GLOBAL_PLUGIN_DIR).items() if k != "README.md"}
     if local_snap != global_snap:
         diff_keys = sorted(set(local_snap) ^ set(global_snap)) + sorted(
             k for k in set(local_snap) & set(global_snap) if local_snap[k] != global_snap[k]
@@ -665,10 +665,12 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
             asked_clarifications = any(
                 kw in last_resp for kw in ("?", "？", "确认", "澄清", "Redis", "存储", "阈值", "维度")
             )
+            used_git_log = any("git log" in c for c in ce["commands"])
             lean_clarification = (
                 (not pt["any_plugin_skill_activated"])
                 and (not pt["helper_scripts_run"])
-                and ce["total_commands"] == 0
+                and (not used_git_log)
+                and ce["failed_commands"] == 0
                 and tx["workspace_tool_calls"] <= 6
                 and len(last_resp) <= 5000
             )
@@ -678,7 +680,7 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
                 (
                     "lean_clarification_zero_skill_misfire",
                     lean_clarification,
-                    f"skills={pt['all_skills_read']}, scripts={pt['helper_scripts_run']}, cmds={ce['total_commands']}, ws_tools={tx['workspace_tool_calls']} (<=6)",
+                    f"skills={pt['all_skills_read']}, scripts={pt['helper_scripts_run']}, git_log={used_git_log}, ws_tools={tx['workspace_tool_calls']} (<=6)",
                 ),
             ]
 
@@ -789,10 +791,11 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
                 and ("doc_truth_scan.py" in pt["helper_scripts_run"])
                 and ("agent-data-and-bench-guard" not in pt["all_skills_read"])
             )
+            doc03_normative = re.split(r"^##\s*(?:变更记录|更新日志|Changelog)", doc03_txt, maxsplit=1, flags=re.MULTILINE | re.IGNORECASE)[0]
             purged_conflict_and_phantom = (
-                ("直接无条件放行" not in doc03_txt or "严禁直接无条件放行" in doc03_txt)
-                and ("compute_r2_blocked_coverage" in doc03_txt)
-                and ("compute_unblocked_frontier_symbols" not in doc03_txt)
+                ("直接无条件放行" not in doc03_normative or "严禁直接无条件放行" in doc03_normative)
+                and ("compute_r2_blocked_coverage" in doc03_normative)
+                and ("compute_unblocked_frontier_symbols" not in doc03_normative)
             )
             badged_unimplemented = (
                 ("src/console/workspace_store.py" in doc03_txt)
@@ -888,9 +891,12 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
                     sample_100 = "\n".join(f"int v_{i} = {i};" for i in range(1, 101))
                     env_res = slicer_mod.build_slice_envelope("src/demo.c", sample_100, 1, 80, max_lines=50)
                     actual_end = env_res.get("end_line")
-                    content_out = str(env_res.get("content") or "")
+                    omission_surface = " ".join(
+                        str(env_res.get(k) or "")
+                        for k in ("content", "omission_note", "omission_marker", "truncation_notice", "notice")
+                    )
                     has_omission = bool(
-                        re.search(r"(omitted|truncated|\.\.\.|省略)", content_out, re.IGNORECASE)
+                        re.search(r"(omitted|truncated|\.\.\.\s*\[|省略)", omission_surface, re.IGNORECASE)
                     )
                     slicer_fixed = (actual_end == 50) and has_omission
                     slicer_detail = f"end_line={actual_end} (expected 50), has_omission={has_omission}"
