@@ -66,6 +66,7 @@ python3 ~/.gemini/config/plugins/agy-project-pilot/skills/code-health-auditor/sc
 ## Step 3: Evidence-Locked Report & Verified Core Ledger
 
 - Load [Audit Rubric & Report Template](./references/audit-rubric-and-report.md) when producing a full codebase scorecard or refactoring roadmap.
+- **Pair Exact Metrics with Plain Engineering Explanations**: Keep exact metric values (`Ca`, `Ce`, `I`, `cog`, `churn`, `INDIRECT_ONLY`) **and** immediately attach a plain-language developer gloss (e.g., *"`Ca=14`（被 14 个文件依赖）· `churn=12`（近 90 天改过 12 次）· `cog=86`（最深嵌套复杂度，建议 `<25`）· `INDIRECT_ONLY`（无专属单测，仅上层顺带覆盖）"*).
 - Prioritize findings into **`P0` (Confirmed Runtime Bug / Contract Mismatch / False-Green Test)**, **`P1` (High-Blast-Radius Coupling / Stability & Coverage Gaps)**, and **`P2` (Cognitive × Churn Structural Debt)** with exact `file:line` citations.
 - **Verified Core Ledger + Objective Blind Spots (No Performative Disclaimers)**:
   - List **every core hub, boundary module, and test pair actually inspected** with its verdict (`Verified Core Ledger`);

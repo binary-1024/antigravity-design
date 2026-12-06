@@ -34,7 +34,7 @@ For every entry in `[Mandatory Deep-Read Queue]`, inspect the module **together 
 
 ## 3. Standard Evaluation Report Structure
 
-Keep reports concise, evidence-locked (`file:line`), and backed by an explicit verification ledger:
+Keep reports concise, evidence-locked (`file:line`), backed by an explicit verification ledger, and **pair exact metrics with plain developer explanations** — retain `Ca`, `Ce`, `I`, `cog`, `churn`, `INDIRECT_ONLY` alongside an intuitive gloss (e.g., *"`Ca=14`（被 14 个文件依赖）· `churn=12`（近 90 天改 12 次）· `cog=86`（嵌套复杂度，建议 `<25`）· `INDIRECT_ONLY`（无专属单测）"*):
 
 1. **Executive Scorecard**: Scale (`prod LOC`, `test LOC`, native toolchain/test run result) + 4 Dimension Grades (`Topology`, `Hotspots`, `Stability`, `Testing`) + 2-sentence synthesis.
 2. **`P0` Confirmed Runtime Bugs, Contract Mismatches & False-Green Tests**: Exact `file:line`, failure trigger, blast radius (`Ca`), and root-cause fix.
