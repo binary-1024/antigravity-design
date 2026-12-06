@@ -1,6 +1,8 @@
-# Antigravity Design (`agy-project-pilot`)
+# Antigravity Design (`agy-project-pilot` + `agy-agent-guard`)
 
-面向 Google Antigravity 的全局多技能工程插件包：以「**< 2.5 KB 常驻核心规则 + 三大按需专职技能 + 零依赖 AST/Git 静态扫描脚本**」控制每轮上下文开销，拦截需求不清抢跑写码与删改测试断言，自动核对代码与设计文档的账实偏差，并守护 Agent 数据契约与盲测评测集纯净度；通过 Git `HEAD` 快照实现**草稿隔离**与**提交/发版原子同步**。
+单仓双领域工程技能套件，同时提供 **Google Antigravity 原生双插件（`plugins/`）** 与 **跨 Agent 标准独立技能包（`skills/`，兼容 `~/.agents/skills/` 与 `npx skills`）** 两种产物形态：
+- **领域一 · 通用软件工程底座（`plugins/agy-project-pilot`）**：含 `<= 2.5 KB` 通用开发常驻规则，以及 **建仓与研发设计（`repo-bootstrap-and-design`）**、**项目代码与单测质量评估（`code-health-auditor`）**、**全仓文档账实核对（`doc-truth-reconciler`）** 三个按需激活的通用核心技能；
+- **领域二 · Agent 垂直工程护栏（`plugins/agy-agent-guard`）**：`0` 字节常驻负担，提供 **面向 Agent 的数据契约、切片截断标注与盲测防泄题守卫（`agent-data-and-bench-guard`）**，供后续 Agent 专项能力独立演进。
 
 ---
 
@@ -9,82 +11,87 @@
 ```text
 antigravity-design/
 ├── .gitignore                               # 沙箱运行目录与本地临时台账忽略规则
-├── VERSION                                  # 当前语义化版本号（与 plugin.json 严格一致）
+├── VERSION                                  # 当前语义化版本号（与双插件 plugin.json 严格一致）
 ├── docs/
-│   ├── methodology-and-design-rationale.md  # 十五大工程设计点、演进动机与收敛方法论档案
-│   ├── version-evolution-benchmarks.md      # v0.0.1 -> v0.5.0 历次版本全量量化对比总账
+│   ├── methodology-and-design-rationale.md  # 十六大工程设计点、演进动机与收敛方法论档案
+│   ├── version-evolution-benchmarks.md      # 历次版本全量量化对比总账
 │   ├── agentic-coding-empirical-report.md   # 194 段跨仓真实会话根因剖析与治理实证报告（历史基线）
 │   └── archive/
 │       └── antigravity-community-guide-notes.md # 早期外部社区实战文章读书笔记归档
 ├── evals/
 │   ├── README.md                            # 评测套件运行指南
-│   ├── test_plugin_and_scripts.py           # 30 项离线确定性测试（插件规范、多栈探测、双扫描器召回/零误报对照与本仓自检）
-│   ├── stage_and_grade.py                   # 8 道中性盲测目录（ws_01..ws_08）顶层会话运行器与防误伤判分器
-│   └── reports/                             # 历次发版实测基准与回归报告归档（v0.0.1 ~ v0.5.0）
+│   ├── test_plugin_and_scripts.py           # 35 项离线确定性测试（双插件规范、便携包同步校验、三大扫描器检出率/零误报对照与自检）
+│   ├── stage_and_grade.py                   # 9 道中性盲测目录（ws_01..ws_09）顶层会话运行器与判分器
+│   └── reports/                             # 历次发版实测基准与回归报告归档
 │       ├── README.md                        # 版本评测报告归档导航索引
-│       └── v0.5.0-data-and-bench-guard.md   # 最新 v0.5.0 三技能与全盲 8 题实测报告
-├── plugins/
-│   └── agy-project-pilot/                   # 全局插件唯一源码真源（Single Source of Truth）
-│       ├── plugin.json                      # 插件清单（名称、描述、版本号、Logo、3 条推荐提示词）
-│       ├── README.md                        # 插件说明（同步后自动附带 Git commit/tag 水印）
-│       ├── assets/logo.svg                  # 插件图标
-│       ├── rules/AGENTS.md                  # 极简常驻核心规则（<= 2.5KB，不重复宿主提示词、不塞单项目特例）
+│       └── v0.5.0-data-and-bench-guard.md   # v0.5.0 全盲真机评测归档报告
+├── plugins/                                 # 【产物 1 · 唯一维护主源】Antigravity 原生双插件（sync-global.sh 仅部署此处）
+│   ├── agy-project-pilot/                   # 领域一：通用软件工程底座插件
+│   │   ├── plugin.json                      # 插件清单（恰好对应下方 3 个通用核心技能的推荐提示词）
+│   │   ├── README.md
+│   │   ├── assets/logo.svg
+│   │   ├── rules/AGENTS.md                  # 极简常驻核心规则（<= 2.5KB，去除了具体子技能点名耦合）
+│   │   └── skills/
+│   │       ├── repo-bootstrap-and-design/   # 建仓与设计向导：环境探针、精简 AGENTS.md 生成、五阶段设计、UI、Swarm 与长方案
+│   │       ├── code-health-auditor/         # 代码质量评估：架构与复杂度、运行时可靠性隐患、单测含金量与假断言排查（code_health_scan.py）
+│   │       └── doc-truth-reconciler/        # 文档账实核对：AST/Git 5 层文档扫描、三分裁决与 >40KB 目录同步（doc_truth_scan.py）
+│   └── agy-agent-guard/                     # 领域二：Agent 垂直工程套件插件（0 常驻规则，按需触发）
+│       ├── plugin.json
+│       ├── README.md
+│       ├── assets/logo.svg
 │       └── skills/
-│           ├── agy-project-pilot/           # 主工作流技能：项目专属 AGENTS.md 初始化、五阶段设计、UI 规范与并行拆分
-│           │   ├── SKILL.md                 # 按需工作流入口（仅放常驻规则之外的增量步骤）
-│           │   ├── references/              # 4 篇按需专项手册（架构同步、UI 视觉、并行编排、事实锁定规格书）
-│           │   └── scripts/                 # preflight_check.py / init_agy_project.py（全栈多语言 + .venv 透传 + 零双重拷贝）
-│           ├── doc-truth-reconciler/        # 文档对账技能：全仓 5 层文档静态扫描、账实三分裁决与 >40KB 目录行号同步
-│           │   ├── SKILL.md
-│           │   └── scripts/                 # doc_truth_scan.py（区分确定性错误 hard_errors 与人工复核提示 advisories）
-│           └── agent-data-and-bench-guard/  # 数据与盲测守卫技能：数据契约校验、代码/日志截断同步、盲测防泄题与软链保护
-│               ├── SKILL.md
-│               └── scripts/                 # agent_data_bench_scan.py（零依赖静态扫描：区分确定性错误与复核提示）
+│           └── agent-data-and-bench-guard/  # 数据与盲测守卫：JSONL/YAML 契约、切片行号同步、盲测防泄题与软链保护（agent_data_bench_scan.py）
+├── skills/                                  # 【产物 2 · 自动构建导出】跨 Agent 通用便携技能包（兼容 ~/.agents/skills/，本机不主动部署）
+│   ├── README.md                            # 外部 Agent（Claude Code / Codex / Cursor / Gemini CLI）按需安装说明
+│   ├── repo-bootstrap-and-design/
+│   ├── code-health-auditor/
+│   ├── doc-truth-reconciler/
+│   └── agent-data-and-bench-guard/
 ├── scripts/
-│   ├── setup-hooks.sh                       # 启用 .githooks 并立即同步到全局目录
-│   ├── sync-global.sh                       # 从 Git HEAD 快照原子化同步至 ~/.gemini/config/plugins/
-│   ├── release.sh                           # 一键测试门禁校验、升级版本号、提交打 Tag 并更新全局插件
-│   └── analyze_transcript.py                # 会话 transcript(_full).jsonl 遥测分析器
+│   ├── build-portable-skills.py             # 从 plugins/* 自动生成并校验顶层便携 skills/*（杜绝双份手工维护）
+│   ├── setup-hooks.sh                       # 启用 .githooks 并立即同步双插件到本机 Antigravity 全局目录
+│   ├── sync-global.sh                       # 从 Git HEAD 快照原子同步双插件至 ~/.gemini/config/plugins/
+│   ├── release.sh                           # 一键重算便携包、跑 35 项门禁测试、同步双插件版本号、提交打 Tag 并更新全局
+│   └── analyze_transcript.py                # 会话 transcript(_full).jsonl 四技能与 EPERM 遥测分析器
 └── .githooks/
-    ├── post-commit                          # git commit 后自动同步最新已提交快照到全局
+    ├── post-commit                          # git commit 后自动同步最新已提交快照到 ~/.gemini/config/plugins/
     ├── post-checkout                        # git checkout 切换分支/历史版本 Tag 时自动同步
     └── post-merge                           # git pull / merge 后自动同步
 ```
 
-- **核心文档导航**：[设计方法论全景档案](./docs/methodology-and-design-rationale.md) · [版本演进量化总账 (`v0.0.1`→`v0.5.0`)](./docs/version-evolution-benchmarks.md) · [评测套件指南](./evals/README.md) · [最新 `v0.5.0` 测评报告](./evals/reports/v0.5.0-data-and-bench-guard.md)
+- **核心文档导航**：[设计方法论全景档案](./docs/methodology-and-design-rationale.md) · [代码评估第一性原理方法论](./docs/code-health-methodology.md) · [版本演进量化总账](./docs/version-evolution-benchmarks.md) · [评测套件指南](./evals/README.md) · [跨 Agent 便携技能包说明](./skills/README.md)
 
 ---
 
-## 2. 隔离与分层生效机制
+## 2. 双领域分层与双产物隔离机制
 
-1. **严格生态隔离（Gemini Only）**
-   - 同步脚本仅写入 `~/.gemini/config/plugins/agy-project-pilot`。
-   - 对所有使用 Google Antigravity（桌面 App、IDE、`agy` CLI）开发的项目**全局自动生效**；绝不写入 `~/.claude`、`~/.cursor`、`~/.codex` 或 `~/.agents`。
-2. **常驻与按需双层加载（省 Token、防规则重复拷贝）**
-   - **第一层（常驻核心规则）**：[rules/AGENTS.md](./plugins/agy-project-pilot/rules/AGENTS.md)（`<= 2.5 KB`，无 frontmatter）仅保留高频硬约束：小改动免多余命令、模糊需求先澄清后写代码、严禁删改测试断言、提交前副作用三项自检、沙盒 `EPERM` 零盲目重试、大文档按 `L1-L50` 目录切片读取与正文原地更新，不重复宿主自带提示词。
-   - **第二层（三大专职 Skill 按需加载）**：
-     - [agy-project-pilot](./plugins/agy-project-pilot/skills/agy-project-pilot/SKILL.md)：生成**仅含当前仓库物理事实**的根 `AGENTS.md`（消除全局规则双重拷贝），按需挂载五阶段架构治理、兼容内置 `generative_ui` 语义变量的 UI 手册、并行拆分准则与长规格书 `facts.md` 锁源流程；
-     - [doc-truth-reconciler](./plugins/agy-project-pilot/skills/doc-truth-reconciler/SKILL.md)：由 `doc_truth_scan.py` 基于 AST 与代码块扫描区分确定性错误 `hard_errors` 与阅读提醒 `advisories`（不逼模型乱改稳定章节刷 `git blame`），再由模型按「已废弃原地覆写 / 待实装打标 / 疑似代码缺失提请拍板」三分处理；
-     - [agent-data-and-bench-guard](./plugins/agy-project-pilot/skills/agent-data-and-bench-guard/SKILL.md)：面向 Agent 数据集、切片工具与盲测评测集，由 `agent_data_bench_scan.py` 零依赖拦截 Frontmatter 超长与 YAML 未加引号陷阱、JSONL↔Frontmatter 不一致、代码/日志无标记截断与外层行号失步、内层代码围栏逃逸、盲测答案后缀/溯源文件暴露及跨目录软链误删风险。
-3. **草稿安全隔离**
-   - `sync-global.sh` 严格从 `git archive HEAD` 提取已提交快照；未提交草稿不会污染本机正在运行的其他项目。
+1. **本机严格生态隔离（Antigravity 原生部署，零重复挂载）**
+   - [sync-global.sh](./scripts/sync-global.sh) 仅将 `plugins/agy-project-pilot` 与 `plugins/agy-agent-guard` 从已提交的 `git archive HEAD` 快照写入 `~/.gemini/config/plugins/`；
+   - **绝不触碰**本机的 `~/.agents/skills/`、`~/.claude`、`~/.cursor` 或 `~/.codex`；顶层 `skills/` 目录（不带前导点）也不会被 Antigravity 工作区扫描重复挂载。
+2. **外部跨 Agent 自由取用（唯一事实源自动导出）**
+   - 日常只在 `plugins/` 下维护唯一一份源码；运行 `python3 scripts/build-portable-skills.py` 自动导出顶层 [skills/](./skills/README.md) 并将脚本调用路径改写为通用的 `~/.agents/skills/<skill>/scripts/...`；
+   - 其他 Agent 用户可直接通过 `npx skills add binary-1024/antigravity-design@code-health-auditor -g` 或手动复制到 `~/.agents/skills/` 按需启用。
+3. **常驻底线 + 四大专职技能按需激活**
+   - **常驻底线（`<= 2.5 KB`）**：[rules/AGENTS.md](./plugins/agy-project-pilot/rules/AGENTS.md) 仅保留日常高频纪律（小改动免多余命令、模糊需求先确认、严禁删改断言、提交前副作用三查、沙盒 `EPERM` 零盲目重试、文档原位更新与按需加载总原则）；
+   - **通用软件工程三技能（`agy-project-pilot`）**：
+     - [repo-bootstrap-and-design](./plugins/agy-project-pilot/skills/repo-bootstrap-and-design/SKILL.md)：多栈环境探针、精简项目 `AGENTS.md` 生成、五阶段设计、前端 UI、Swarm 分工与长方案防编造；
+     - [code-health-auditor](./plugins/agy-project-pilot/skills/code-health-auditor/SKILL.md)：由 `code_health_scan.py` 秒级扫描**架构与复杂度**（循环依赖、跨层反向引用、不可达代码、大函数/克隆代码）、**运行时可靠性**（可变默认参数、空异常吞没、鉴权校验异常返回 `True` 默认放行、句柄/锁泄漏、缺超时）与**测试含金量**（零断言空壳单测、恒真假断言、过度 Mock、未测核心模块），输出分级整改报告；
+     - [doc-truth-reconciler](./plugins/agy-project-pilot/skills/doc-truth-reconciler/SKILL.md)：由 `doc_truth_scan.py` 基于 AST 与 Git 历史核对全仓文档死路径、幽灵符号与过期条款，按三分规则安全更新；
+   - **Agent 垂直工程护栏（`agy-agent-guard`）**：
+     - [agent-data-and-bench-guard](./plugins/agy-agent-guard/skills/agent-data-and-bench-guard/SKILL.md)：由 `agent_data_bench_scan.py` 守护双层案件数据契约、切片行号与省略标记同步、动态反引号围栏、盲测防泄题与软链接安全。
 
 ---
 
-## 3. 日常迭代与版本升级工作流
-
-### 场景 A：修改完善并发布新版本（推荐）
-编辑仓库文件后直接运行一键发版脚本（自动执行 `evals/test_plugin_and_scripts.py` 全量门禁、原子提交全仓变更、打 Tag 并同步全局插件）：
+## 3. 日常迭代与发版工作流
 
 ```bash
-./scripts/release.sh 0.5.1 "简要描述本次版本升级内容"
-```
+# 1. 修改 plugins/ 后同步刷新跨 Agent 便携包并运行全量 35 项确定性门禁测试
+python3 scripts/build-portable-skills.py
+python3 evals/test_plugin_and_scripts.py
 
-### 场景 B：普通提交或版本回滚
-- **普通提交**：直接执行 `git add ... && git commit -m "..."`，`post-commit` 钩子自动将最新 `HEAD` 同步到全局。
-- **回滚历史版本**：执行 `git checkout v0.4.1`，`post-checkout` 钩子自动把全局插件回退到对应版本；切回 `git checkout main` 即恢复最新。
+# 2. 一键发版（自动更新双插件版本、重算便携 skills/、跑满门禁测试、原子提交打 Tag 并同步本机全局双插件）
+./scripts/release.sh 0.6.0 "双领域插件拆分、新增代码质量评估技能与跨 Agent 便携技能导出"
 
-### 场景 C：新机器克隆初始化
-```bash
-./scripts/setup-hooks.sh
+# 3. 普通提交后手动或通过 .githooks 自动同步本机全局双插件
+./scripts/sync-global.sh
 ```

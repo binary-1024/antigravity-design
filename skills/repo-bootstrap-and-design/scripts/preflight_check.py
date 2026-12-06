@@ -381,9 +381,10 @@ def audit_rules_and_customizations(root: Path) -> dict:
                 pmanifest = pdir / "plugin.json"
                 if pmanifest.is_file():
                     try:
-                        if json.loads(pmanifest.read_text(encoding="utf-8", errors="replace")).get("disabled"):
+                        pdata = json.loads(pmanifest.read_text(encoding="utf-8", errors="replace"))
+                        if isinstance(pdata, dict) and pdata.get("disabled"):
                             continue
-                    except Exception:
+                    except (OSError, ValueError):
                         pass
                 prules = pdir / "rules"
                 if prules.is_dir():
@@ -502,14 +503,15 @@ def main() -> int:
         f"~{cust['est_tokens']} tokens ({budget_flag})"
     )
 
-    global_plugin_manifest = Path.home() / ".gemini" / "config" / "plugins" / "agy-project-pilot" / "plugin.json"
-    if global_plugin_manifest.is_file():
-        try:
-            gp_data = json.loads(global_plugin_manifest.read_text(encoding="utf-8", errors="replace"))
-            gp_ver = gp_data.get("version", "unknown")
-        except Exception:
-            gp_ver = "unknown"
-        print(f"    - Global Plugin: agy-project-pilot v{gp_ver} (~/.gemini/config/plugins/agy-project-pilot)")
+    for plugin_slug in ("agy-project-pilot", "agy-agent-guard"):
+        global_plugin_manifest = Path.home() / ".gemini" / "config" / "plugins" / plugin_slug / "plugin.json"
+        if global_plugin_manifest.is_file():
+            try:
+                gp_data = json.loads(global_plugin_manifest.read_text(encoding="utf-8", errors="replace"))
+                gp_ver = gp_data.get("version", "unknown")
+            except Exception:
+                gp_ver = "unknown"
+            print(f"    - Global Plugin: {plugin_slug} v{gp_ver} (~/.gemini/config/plugins/{plugin_slug})")
 
     print(f"    - Workspace Skills ({len(cust['skills'])}): {', '.join(cust['skills']) if cust['skills'] else 'none'}")
     print(f"    - Hooks / MCP Config: hooks={'yes' if cust['has_hooks'] else 'no'}, mcp={'yes' if cust['has_mcp'] else 'no'}")

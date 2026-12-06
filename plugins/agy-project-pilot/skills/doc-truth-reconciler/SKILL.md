@@ -6,14 +6,15 @@ description: >-
   Activate ONLY when reconciling stale docs against codebase ground truth, purging
   append-only contradictions or abandoned paradigms, auditing `L3` evaluation /
   roadmap / `STATUS.md` drift before next-step planning, closing out a milestone,
-  or onboarding an existing repository (`reconcile stale docs`, `doc GC`, `audit doc drift`).
+  or onboarding an existing repository's docs (`reconcile stale docs`, `doc GC`, `audit doc drift`).
   Do NOT activate for trivial 1-file code edits, initial feature ambiguity clarification,
-  or Agent dataset/slicer/blind-benchmark audits (use `agent-data-and-bench-guard` for those).
+  source-code quality / test effectiveness audits (use `code-health-auditor`),
+  or Agent dataset/slicer/blind-benchmark audits (use `agent-data-and-bench-guard`).
 ---
 
 # Documentation Truth Reconciler & GC (`doc-truth-reconciler`)
 
-Eliminate **stale-doc context drift** across all 5 documentation layers (`L1` entry/subdir rules, `L2` design specs, `L3` evaluation/roadmap/status summaries, `L4` subdir READMEs & config templates, `L5` skill docs) with a strict **Static-vs-Semantic Split**: Python computes exact AST/Git facts, and the Agent performs semantic 3-way triage. *(For Agent dataset contracts, code/log slicers, or blind benchmarks, use sibling skill [agent-data-and-bench-guard](../agent-data-and-bench-guard/SKILL.md).)*
+Eliminate **stale-doc context drift** across all 5 documentation layers (`L1` entry/subdir rules, `L2` design specs, `L3` evaluation/roadmap/status summaries, `L4` subdir READMEs & config templates, `L5` skill docs) with a strict **Static-vs-Semantic Split**: Python computes exact AST/Git facts, and the Agent performs semantic 3-way triage. *(For source-code architecture/reliability/test evaluation use `code-health-auditor`; for Agent dataset contracts, code/log slicers, or blind benchmarks use `agent-data-and-bench-guard`.)*
 
 ---
 

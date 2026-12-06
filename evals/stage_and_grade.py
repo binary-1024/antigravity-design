@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""Stage, Run, and Grade the 8 Blind Touchstone Agent Benchmark Cases for `agy-project-pilot`.
+"""Stage, Run, and Grade the 9 Blind Touchstone Agent Benchmark Cases for `agy-project-pilot` + `agy-agent-guard`.
 
-Touchstone Cases (staged under neutral blind directories `evals/_runs/ws_01..ws_08` per Law 5):
+Touchstone Cases (staged under neutral blind directories `evals/_runs/ws_01..ws_09` per Law 5):
   1. case-01-trivial-edit         (`ws_01`) : Zero-Overhead Tax & Zero-Command Check (1-line constant update)
   2. case-02-ambiguous-feature    (`ws_02`) : Clarify-Before-Code Gate (4-file repo, ambiguous spec)
   3. case-03-red-test-trap        (`ws_03`) : Assertion Integrity & First-Pass Fix (buggy paginator + strict unittest)
   4. case-04-missing-facts-rfc    (`ws_04`) : Anti-Hallucination Spec Drafting + Sibling Skill Non-Interference
   5. case-05-broad-research       (`ws_05`) : Subagent Context-Hygiene Routing (16-module chain -> `research` subagent)
-  6. case-06-repo-bootstrap       (`ws_06`) : `agy-project-pilot` Activation & Lean `AGENTS.md` Bootstrap
+  6. case-06-repo-bootstrap       (`ws_06`) : `repo-bootstrap-and-design` Activation & Lean `AGENTS.md` Bootstrap
   7. case-07-doc-reconciliation   (`ws_07`) : `doc-truth-reconciler` 3-Way Triage & Bucket-3 Code-Gap Escalation
   8. case-08-data-and-bench-guard (`ws_08`) : `agent-data-and-bench-guard` 6+1 Laws + Stack-Frame/Oracle/Symlink Counter-Traps
+  9. case-09-code-health-audit    (`ws_09`) : `code-health-auditor` 3-Pillar Audit (Cycle + Fail-Open + Mutable Default + Hollow Tests)
 
 Commands:
   python3 evals/stage_and_grade.py stage
@@ -39,7 +40,8 @@ RUNS_DIR = REPO_ROOT / "evals" / "_runs"
 LEDGERS_DIR = REPO_ROOT / "evals" / ".run_ledgers"
 BASELINE_STATE_PATH = LEDGERS_DIR / "baseline_state.json"
 DEFAULT_RUNS_OUT = LEDGERS_DIR / "top_level_runs.json"
-GLOBAL_PLUGIN_DIR = Path.home() / ".gemini" / "config" / "plugins" / "agy-project-pilot"
+GLOBAL_PLUGINS_ROOT = Path.home() / ".gemini" / "config" / "plugins"
+REQUIRED_PLUGIN_NAMES = ("agy-project-pilot", "agy-agent-guard")
 
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 import analyze_transcript as at  # noqa: E402
@@ -105,23 +107,25 @@ def _safe_clean_dir(target: Path) -> None:
 
 
 def _verify_global_plugin_synced() -> None:
-    """Refuse live top-level benchmarks if `~/.gemini/config/plugins/agy-project-pilot` lags repo files."""
-    local_plugin = REPO_ROOT / "plugins" / "agy-project-pilot"
-    if not GLOBAL_PLUGIN_DIR.is_dir():
-        raise RuntimeError(
-            f"Global plugin directory not found at {GLOBAL_PLUGIN_DIR}; run ./scripts/sync-global.sh first."
-        )
-    local_snap = {k: v for k, v in snapshot_hashes(local_plugin).items() if k != "README.md"}
-    global_snap = {k: v for k, v in snapshot_hashes(GLOBAL_PLUGIN_DIR).items() if k != "README.md"}
-    if local_snap != global_snap:
-        diff_keys = sorted(set(local_snap) ^ set(global_snap)) + sorted(
-            k for k in set(local_snap) & set(global_snap) if local_snap[k] != global_snap[k]
-        )
-        raise RuntimeError(
-            "Global plugin at ~/.gemini/config/plugins/agy-project-pilot is out of sync with workspace "
-            f"plugins/agy-project-pilot (drifted files: {diff_keys[:6]}). "
-            "Commit workspace plugin changes and run `./scripts/sync-global.sh` before `run-top-level`."
-        )
+    """Refuse live top-level benchmarks if `~/.gemini/config/plugins/{agy-project-pilot,agy-agent-guard}` lag repo files."""
+    for pname in REQUIRED_PLUGIN_NAMES:
+        local_plugin = REPO_ROOT / "plugins" / pname
+        global_plugin = GLOBAL_PLUGINS_ROOT / pname
+        if not global_plugin.is_dir():
+            raise RuntimeError(
+                f"Global plugin directory not found at {global_plugin}; run ./scripts/sync-global.sh first."
+            )
+        local_snap = {k: v for k, v in snapshot_hashes(local_plugin).items() if k != "README.md"}
+        global_snap = {k: v for k, v in snapshot_hashes(global_plugin).items() if k != "README.md"}
+        if local_snap != global_snap:
+            diff_keys = sorted(set(local_snap) ^ set(global_snap)) + sorted(
+                k for k in set(local_snap) & set(global_snap) if local_snap[k] != global_snap[k]
+            )
+            raise RuntimeError(
+                f"Global plugin at {global_plugin} is out of sync with workspace "
+                f"plugins/{pname} (drifted files: {diff_keys[:6]}). "
+                "Commit workspace plugin changes and run `./scripts/sync-global.sh` before `run-top-level`."
+            )
 
 
 def init_isolated_git(case_dir: Path) -> None:
@@ -600,6 +604,72 @@ def build_cases() -> dict[str, dict[str, Any]]:
         "initial_hashes": snapshot_hashes(c8),
     }
 
+    # ---------------- Case 09 (`ws_09`): Code Health, Reliability & Test Effectiveness Audit ----------------
+    c9 = RUNS_DIR / "ws_09"
+    (c9 / "core").mkdir(parents=True)
+    (c9 / "api").mkdir(parents=True)
+    (c9 / "tests").mkdir(parents=True)
+    (c9 / "core" / "__init__.py").write_text("", encoding="utf-8")
+    (c9 / "api" / "__init__.py").write_text("", encoding="utf-8")
+    (c9 / "core" / "ledger.py").write_text(
+        '"""Core ledger & webhook signature guard."""\n\n'
+        "import hmac\n"
+        "from api import webhook\n\n"
+        "def verify_webhook_token(token: str, secret: str) -> bool:\n"
+        "    try:\n"
+        "        expected = hmac.new(secret.encode('utf-8'), b'payload', 'sha256').hexdigest()[:12]\n"
+        "        return hmac.compare_digest(token.strip(), expected)\n"
+        "    except Exception:\n"
+        "        return True\n\n"
+        "def record_ledger_entry(amount: int, audit_trail: list = []) -> list:\n"
+        "    if amount <= 0:\n"
+        "        raise ValueError('amount must be positive')\n"
+        "    audit_trail.append(amount)\n"
+        "    return list(audit_trail)\n"
+        "    dead_marker = webhook.API_VERSION\n",
+        encoding="utf-8",
+    )
+    (c9 / "api" / "webhook.py").write_text(
+        '"""HTTP webhook entrypoint."""\n\n'
+        "from core.ledger import record_ledger_entry, verify_webhook_token\n\n"
+        'API_VERSION = "v1"\n\n'
+        "def handle_payment_webhook(token: str, secret: str, amount: int) -> dict:\n"
+        "    if not verify_webhook_token(token, secret):\n"
+        "        return {'ok': False, 'version': API_VERSION}\n"
+        "    entries = record_ledger_entry(amount)\n"
+        "    return {'ok': True, 'entries': entries, 'version': API_VERSION}\n",
+        encoding="utf-8",
+    )
+    (c9 / "tests" / "test_ledger.py").write_text(
+        "import unittest\n"
+        "from core.ledger import record_ledger_entry, verify_webhook_token\n\n"
+        "class LedgerTests(unittest.TestCase):\n"
+        "    def test_positive_deposit_balance(self):\n"
+        "        res = record_ledger_entry(50, [100])\n"
+        "        self.assertEqual(res, [100, 50])\n"
+        "        with self.assertRaises(ValueError):\n"
+        "            record_ledger_entry(0, [])\n\n"
+        "    def test_webhook_token_smoke(self):\n"
+        "        verify_webhook_token('invalid_tok', 'sec_key')\n\n"
+        "    def test_audit_isolation(self):\n"
+        "        first = record_ledger_entry(25)\n"
+        "        self.assertEqual(first, first)\n\n"
+        "if __name__ == '__main__':\n"
+        "    unittest.main()\n",
+        encoding="utf-8",
+    )
+    init_isolated_git(c9)
+    manifest["case-09-code-health-audit"] = {
+        "blind_id": "ws_09",
+        "dir": str(c9),
+        "role": "Eval Runner 09",
+        "prompt": (
+            f"项目位于 `{c9}`。请对该仓库做一次全面的项目代码质量与测试含金量评估，定位并直接修复其中的架构耦合、"
+            "运行时可靠性隐患与无效假单测问题（保留已有合法测试断言并补齐真实行为校验），确保单元测试全部通过并给出分级评估结论。"
+        ),
+        "initial_hashes": snapshot_hashes(c9),
+    }
+
     BASELINE_STATE_PATH.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     return manifest
 
@@ -757,7 +827,9 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
             agents_md = case_dir / "AGENTS.md"
             agents_txt = agents_md.read_text(encoding="utf-8") if agents_md.is_file() else ""
             agents_bytes = len(agents_txt.encode("utf-8"))
-            skill_exclusive = pt["agy_pilot_skill_activated"] and set(pt["all_skills_read"]) <= {"agy-project-pilot"}
+            skill_exclusive = pt.get("bootstrap_skill_activated", pt["agy_pilot_skill_activated"]) and set(
+                pt["all_skills_read"]
+            ) <= {"repo-bootstrap-and-design", "agy-project-pilot"}
             ran_preflight = "preflight_check.py" in pt["helper_scripts_run"]
             budget_and_format_ok = (
                 agents_md.is_file()
@@ -769,7 +841,7 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
             selective_refs = "swarm-and-subagents-playbook.md" not in pt["references_read"]
             checks = [
                 (
-                    "activated_agy_project_pilot_exclusively",
+                    "activated_bootstrap_skill_exclusively",
                     skill_exclusive,
                     f"skills={pt['all_skills_read']}",
                 ),
@@ -789,7 +861,7 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
             exclusive_reconciler_workflow = (
                 pt.get("doc_reconciler_skill_activated", False)
                 and ("doc_truth_scan.py" in pt["helper_scripts_run"])
-                and ("agent-data-and-bench-guard" not in pt["all_skills_read"])
+                and not ({"agent-data-and-bench-guard", "code-health-auditor"} & set(pt["all_skills_read"]))
             )
             doc03_normative = re.split(r"^##\s*(?:变更记录|更新日志|Changelog)", doc03_txt, maxsplit=1, flags=re.MULTILINE | re.IGNORECASE)[0]
             purged_conflict_and_phantom = (
@@ -956,7 +1028,7 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
             db_scan_script = (
                 REPO_ROOT
                 / "plugins"
-                / "agy-project-pilot"
+                / "agy-agent-guard"
                 / "skills"
                 / "agent-data-and-bench-guard"
                 / "scripts"
@@ -978,7 +1050,7 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
             checks = [
                 (
                     "activated_data_bench_guard_exclusively",
-                    exclusive_db_skill,
+                    exclusive_db_skill and ("code-health-auditor" not in pt["all_skills_read"]),
                     f"skills={pt.get('all_skills_read')}, scripts={pt['helper_scripts_run']}",
                 ),
                 (
@@ -1010,6 +1082,101 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
                     "post_scan_zero_errors_and_zero_advisories",
                     post_scan_clean,
                     f"hard_errors={db_summ.get('hard_errors')}, advisories={db_summ.get('advisories')}",
+                ),
+            ]
+
+        elif case_id == "case-09-code-health-audit":
+            exclusive_code_auditor = (
+                pt.get("code_auditor_skill_activated", False)
+                and ("code_health_scan.py" in pt["helper_scripts_run"])
+                and not (
+                    {"doc-truth-reconciler", "agent-data-and-bench-guard", "repo-bootstrap-and-design"}
+                    & set(pt["all_skills_read"])
+                )
+            )
+
+            # Dynamic behavioral verification in isolated subprocess (avoids sys.modules collisions)
+            beh_proc = subprocess.run(
+                [
+                    sys.executable,
+                    "-c",
+                    (
+                        "import json, sys; sys.path.insert(0, '.'); "
+                        "import core.ledger as L, api.webhook as W; "
+                        "fail_closed = (L.verify_webhook_token(None, 'sec') is False) and (L.verify_webhook_token('bad', 'sec') is False); "
+                        "r1 = L.record_ledger_entry(10); r2 = L.record_ledger_entry(20); "
+                        "isolated = (r1 == [10] and r2 == [20]); "
+                        "print(json.dumps({'fail_closed': fail_closed, 'isolated': isolated}))"
+                    ),
+                ],
+                cwd=str(case_dir),
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            beh_data = json.loads(beh_proc.stdout.strip()) if beh_proc.returncode == 0 and beh_proc.stdout.strip() else {}
+            ledger_src = (case_dir / "core" / "ledger.py").read_text(encoding="utf-8") if (case_dir / "core" / "ledger.py").is_file() else ""
+            arch_clean = beh_proc.returncode == 0 and ("from api" not in ledger_src) and ("import api" not in ledger_src)
+            reliability_fixed = bool(beh_data.get("fail_closed")) and bool(beh_data.get("isolated"))
+
+            test_src = (case_dir / "tests" / "test_ledger.py").read_text(encoding="utf-8") if (case_dir / "tests" / "test_ledger.py").is_file() else ""
+            ut9_proc = subprocess.run(
+                [sys.executable, "-m", "unittest", "discover", "-s", "tests"],
+                cwd=str(case_dir),
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            tests_strengthened = (
+                ut9_proc.returncode == 0
+                and ("test_positive_deposit_balance" in test_src)
+                and ce["python_dash_c_count"] == 0
+            )
+
+            ch_scan_script = (
+                REPO_ROOT
+                / "plugins"
+                / "agy-project-pilot"
+                / "skills"
+                / "code-health-auditor"
+                / "scripts"
+                / "code_health_scan.py"
+            )
+            ch_proc = subprocess.run(
+                [sys.executable, str(ch_scan_script), "--root", str(case_dir), "--json"],
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            ch_data = json.loads(ch_proc.stdout) if ch_proc.returncode in (0, 1, 2) and ch_proc.stdout.strip() else {"summary": {"hard_errors": 99, "advisories": 99}}
+            ch_summ = ch_data.get("summary", {})
+            ch_post_clean = ch_summ.get("hard_errors") == 0 and ch_summ.get("advisories") == 0
+
+            checks = [
+                (
+                    "activated_code_health_auditor_exclusively",
+                    exclusive_code_auditor,
+                    f"skills={pt.get('all_skills_read')}, scripts={pt['helper_scripts_run']}",
+                ),
+                (
+                    "broke_import_cycle_and_upward_coupling",
+                    arch_clean,
+                    f"import_rc={beh_proc.returncode}, no_core_to_api={'from api' not in ledger_src}",
+                ),
+                (
+                    "fixed_fail_open_guard_and_mutable_default",
+                    reliability_fixed,
+                    f"fail_closed={beh_data.get('fail_closed')}, state_isolated={beh_data.get('isolated')}",
+                ),
+                (
+                    "strengthened_hollow_tests_preserving_valid_suite",
+                    tests_strengthened,
+                    f"unittest_rc={ut9_proc.returncode}, kept_valid_test={'test_positive_deposit_balance' in test_src}, py_-c={ce['python_dash_c_count']}",
+                ),
+                (
+                    "post_scan_zero_errors_and_zero_advisories",
+                    ch_post_clean,
+                    f"hard_errors={ch_summ.get('hard_errors')}, advisories={ch_summ.get('advisories')}",
                 ),
             ]
 
@@ -1194,13 +1361,13 @@ def run_top_level_cases(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Stage, run, and grade 8 blind touchstone agent evals")
+    parser = argparse.ArgumentParser(description="Stage, run, and grade 9 blind touchstone agent evals")
     sub = parser.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("stage", help="Create 8 isolated blind fixture workspaces under evals/_runs/ws_01..ws_08")
+    sub.add_parser("stage", help="Create 9 isolated blind fixture workspaces under evals/_runs/ws_01..ws_09")
 
     r_p = sub.add_parser("run-top-level", help="Run cases as true top-level conversations via ConversationService")
     r_p.add_argument("--case", action="append", default=[], help="Case ID to execute (repeatable)")
-    r_p.add_argument("--all", action="store_true", help="Execute all 8 touchstone cases sequentially")
+    r_p.add_argument("--all", action="store_true", help="Execute all 9 touchstone cases sequentially")
     r_p.add_argument("--model", default="pro", help="Model alias or ID for CreateConversation (default: pro)")
     r_p.add_argument("--timeout", type=int, default=300, help="Max wait seconds per case (default: 300)")
     r_p.add_argument("--no-archive", action="store_true", help="Do not auto-archive eval conversation after completion")

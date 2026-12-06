@@ -62,7 +62,7 @@ flowchart LR
 | **P4** | **“表面全绿”幻觉：弱断言、硬编码捷径与跨层/并发漏测** | 验证与质量门禁层 | `D6` 禁删断言铁律 + `src/security_guard/benchmark/delta.py:755-930` `--strict-warn` + API↔TS 契约锁 + `Canary` `pass^k` + 独立只读对抗审查 | • 动工前拦截 **`60` 项**设计缺陷，封板前抓获 **`48+` 项**深层代码 Bug<br>• `42,447` 行测试代码删除率仅 **`0.19%`**（零删改断言）<br>• 综合覆盖率 **`87.13%+`**（增量覆盖率 `88.7%–90.5%`） |
 | **P5** | **子 Shell 环境失忆、引号地狱与轮询空转**<br>（`exit=127`、`python3 -c` 报错、忙轮询、假就绪） | 运行时工具链层 | `D10` 子 Shell `PATH` 自动探测注入 + 强制 `python3 - <<'PY'` + `NotificationTimeoutSeconds` + 端口实锤 | • `SG` 环境摩擦率：`5.81%` → **`2.11%` (`-63.7%`)**<br>• `PATH` 缺失、`python3 -c` 报错、错路径在 `v0.1.0` 后跨仓 **`-100%`（归零）**<br>• `Case 06` 步数 **`-25.0%`**，上下文 **`-41.8%`** |
 | **P6** | **多智能体并发踩踏、工作区误杀与压缩失忆**<br>（`share` 误 `kill` 丢代码、同仓 Git 串改、`/compact` 断片） | 多代理与状态层 | `D5` 不相交文件分片 + `share` 先合并再 `kill` + `@verifier` + 多会话 Git 锁 + `STATUS.md` 单一锚点 | • `6` 轮大型 Swarm（`48` 名 Worker / `43` 个 `share` 工作区）**`0` 丢代码、`0` 冲突**<br>• `86.6` 小时净交付 `13.9 万` 行资产，整体代码返工率仅 **`6.79%`** |
-| **P7** | **前端“AI 模板味”与 Demo 级交互返工**<br>（KPI 方块堆叠、点击迷宫、缺极值状态、丢核心组件） | 产品与视觉体验层 | `D9` [`ui-and-visual-craft.md`](../plugins/agy-project-pilot/skills/agy-project-pilot/references/ui-and-visual-craft.md) 四态规模矩阵 + 拓扑异构多稿 + 零依赖前端 SSR/XSS 单测 | • 终结 `9a3655fd` 连续 **`7` 次** UI 打回；后端会话 **`0` Token 税负**<br>• 交付正式四域 SecOps VEX `1.5` 工作台并锁死 `13` 个 TS 契约 |
+| **P7** | **前端“AI 模板味”与 Demo 级交互返工**<br>（KPI 方块堆叠、点击迷宫、缺极值状态、丢核心组件） | 产品与视觉体验层 | `D9` [`ui-and-visual-craft.md`](../plugins/agy-project-pilot/skills/repo-bootstrap-and-design/references/ui-and-visual-craft.md) 四态规模矩阵 + 拓扑异构多稿 + 零依赖前端 SSR/XSS 单测 | • 终结 `9a3655fd` 连续 **`7` 次** UI 打回；后端会话 **`0` Token 税负**<br>• 交付正式四域 SecOps VEX `1.5` 工作台并锁死 `13` 个 TS 契约 |
 | **P8** | **规模悬崖、KV-Cache 自毁与次生副作用盲区**<br>（千万行超时、改 `messages[0]` 击穿缓存、预算误熔断） | 系统扩展与二阶效应 | `M20` 依赖锥前置剪枝 + Schema 瘦身 + `M22` 前缀不可变阶梯压缩 + 拍板前副作用反问门禁 | • `10M` LoC 快照 `20–90s` → **`<0.25s`**，预算早夭率 `98%+` → **`<8%`**<br>• Prefix KV-Cache 命中率由 **`0%` 恢复至 `85%–95%`**（宿主实测 `94.05%`） |
 
 ---
@@ -82,7 +82,7 @@ flowchart LR
    - **增量 Git Diff 门禁盲区**：传统 `git diff` 同步检查只能验证“改 `src/` 时改过 `docs/`”，无法识别“只改了文档末尾、前文旧条款已失效”，更管不到未触碰的 `L3` 评估复盘报告；
    - **缺乏分层加载意识**：把动态待办队列和操作手册塞进每轮必读的根 `AGENTS.md`，稀释了核心红线的注意力权重。
 4. **通用机制解法**  
-   - **微内核预算制与三级渐进披露（`D1`）**：全局 [`rules/AGENTS.md`](../plugins/agy-project-pilot/rules/AGENTS.md#L1-L22) 严锁 `<= 2,500 B`；项目根 ``AGENTS.md`:1-29` 严锁精简体积；动态里程碑剥离至 ``docs/STATUS.md`:1-37`；细则下沉至按需激活的 Skill 与带 `ONLY when` 二次门禁的 `references/*.md`。
+   - **微内核预算制与三级渐进披露（`D1`）**：全局 [`rules/AGENTS.md`](../plugins/agy-project-pilot/rules/AGENTS.md#L1-L20) 严锁 `<= 2,500 B`；项目根 ``AGENTS.md`:1-29` 严锁精简体积；动态里程碑剥离至 ``docs/STATUS.md`:1-37`；细则下沉至按需激活的 Skill 与带 `ONLY when` 二次门禁的 `references/*.md`。
    - **正文原地覆写铁律 + 三分真值裁决 + 零依赖扫描器（`D11` / `v0.2.0`）**：发布独立技能 [`doc-truth-reconciler`](../plugins/agy-project-pilot/skills/doc-truth-reconciler/SKILL.md) 与零依赖扫描器 [`doc_truth_scan.py`](../plugins/agy-project-pilot/skills/doc-truth-reconciler/scripts/doc_truth_scan.py)（当期 `1,368` 行，后续演进见设计档案），秒级扫描 `L1..L5` 五层文档的幽灵符号、死路径、`L3` 提交代数滞后、废弃词残留与 `git blame` 同文追加断层；强制执行**原地覆写过期正文**、未实装规划挂牌 **`[设计预留 / 待实装]`**、单点历史战报迁入 `docs/design/archive/`。
    - **代码↔契约双向 AST 硬锁**：`tests/qa/test_design_code_sync.py:38-334` 自动提取全仓 `StrEnum`、`SG-*` 错误码、插件注册表与工具集名称，与文档表格及禁用旧词正则逐一硬断言。
 5. **实测效果对比**  
@@ -174,7 +174,7 @@ flowchart LR
 3. **底层根因剖析**  
    Antigravity 每次 `run_command` 均派生全新的**非登录 `zsh` 子进程**（默认 `PATH` 不加载 `~/.zshrc`，缺失 `/opt/homebrew/bin` 与 `~/.local/bin`），且 `180` 个新建子代理无法继承父会话的排错记忆；macOS 系统默认 `/usr/bin/python3` 为 `3.9`（禁止 f-string 表达式内含 `\"` 反斜杠）。
 4. **通用机制解法**  
-   - **自动探测注入子 Shell `PATH`（`D10`）**：[`preflight_check.py`](../plugins/agy-project-pilot/skills/agy-project-pilot/scripts/preflight_check.py#L303-L342) 与 [`init_agy_project.py`](../plugins/agy-project-pilot/skills/agy-project-pilot/scripts/init_agy_project.py#L178-L182) 自动对比基础 `PATH` 扫描 `rg/uv/node/pnpm/go/cargo`，将精确 `export PATH="..."` 固化进项目 `AGENTS.md`；
+   - **自动探测注入子 Shell `PATH`（`D10`）**：[`preflight_check.py`](../plugins/agy-project-pilot/skills/repo-bootstrap-and-design/scripts/preflight_check.py#L303-L342) 与 [`init_agy_project.py`](../plugins/agy-project-pilot/skills/repo-bootstrap-and-design/scripts/init_agy_project.py#L178-L182) 自动对比基础 `PATH` 扫描 `rg/uv/node/pnpm/go/cargo`，将精确 `export PATH="..."` 固化进项目 `AGENTS.md`；
    - **强制 Heredoc 与精确脚本路径**：常驻规则硬性规定多行内联 Python 必须写 `python3 - <<'PY'` heredoc；`SKILL.md` 写死 `~/.gemini/config/plugins/.../scripts/` 绝对路径；
    - **响应式唤醒与端口实锤（`D4`）**：用 `NotificationTimeoutSeconds` 替代 `manage_task` 轮询；`IsDaemon: true` 启动后必先验证端口与 HTTP `200`，再委派 `browser(Model: "flash")` 实锤渲染。
 5. **实测效果对比**  
@@ -209,7 +209,7 @@ xychart-beta
 3. **底层根因剖析**  
    Swarm 的 `workspace: "share"` 物理上对应独立工作拷贝，`swarm(action="kill")` 会**永久销毁该拷贝目录**；而对话记忆是易失性的滑动窗口，不能替代磁盘上的结构化状态机。
 4. **通用机制解法**  
-   - **Swarm 安全编排契约（`D5`，[`swarm-and-subagents-playbook.md`](../plugins/agy-project-pilot/skills/agy-project-pilot/references/swarm-and-subagents-playbook.md)）**：Coordinator 严禁下场改业务代码；按**不相交文件/包边界**切分任务；遵循 **“先验绿 → 先合并回主工作树 → 最后 `kill` Worker”** 铁律；每 `2–4` 名作者配 `1` 名只读 `@verifier`；Worker 额度耗尽时严禁先杀再建，改用 `swarm{action:"model"}` 保留上下文热切模型；
+   - **Swarm 安全编排契约（`D5`，[`swarm-and-subagents-playbook.md`](../plugins/agy-project-pilot/skills/repo-bootstrap-and-design/references/swarm-and-subagents-playbook.md)）**：Coordinator 严禁下场改业务代码；按**不相交文件/包边界**切分任务；遵循 **“先验绿 → 先合并回主工作树 → 最后 `kill` Worker”** 铁律；每 `2–4` 名作者配 `1` 名只读 `@verifier`；Worker 额度耗尽时严禁先杀再建，改用 `swarm{action:"model"}` 保留上下文热切模型；
    - **多会话 Git 锁与磁盘单点恢复**：每次提交前必跑 `git status --short` 与 `git log -n 2`，按显式路径 `git add <paths>`；实时维护精简 ``docs/STATUS.md`` (`docs/STATUS.md`)，确保 `/compact` 后 **1 次 `read_file` 即可 100% 恢复状态**。
 5. **实测效果对比**  
    - `security-guard` 连续跑通 **`6` 轮大型原生 Swarm**（`130` 次 `swarm` 编排动作，派生 **`48` 名具名 Worker**，合并销毁 **`43` 个 `share` 工作区**），全程 **`0` 代码丢失、`0` 合并踩踏**；
@@ -226,7 +226,7 @@ xychart-beta
 3. **底层根因剖析**  
    模型预训练语料被海量同质化 Dashboard 模板主导，在未做**数据极值建模（Scale Matrix）**与**信息架构异构约束**前直接写 JSX/CSS，必然退回概率最高的卡片堆叠均值。
 4. **通用机制解法**  
-   在 `v0.1.0` 提炼纯按需手册 [`ui-and-visual-craft.md`](../plugins/agy-project-pilot/skills/agy-project-pilot/references/ui-and-visual-craft.md#L1-L33)（`D9`）：
+   在 `v0.1.0` 提炼纯按需手册 [`ui-and-visual-craft.md`](../plugins/agy-project-pilot/skills/repo-bootstrap-and-design/references/ui-and-visual-craft.md#L1-L33)（`D9`）：
    - **动笔前四态规模矩阵**：强制先列出空态、单例态、`100+` 密集列表/多任务并发态、`20+` 跳深链/超长标识符态；
    - **反模板视觉与交互禁令**：严禁顶部堆砌 `3–4` 个等宽 KPI 统计盒、严禁把核心证据藏进多级点击折叠迷宫、严禁未校准的 `#000000` 纯黑与霓虹发光边框；
    - **拓扑异构多稿与核心组件锁**：多方案对比必须在空间布局拓扑上异构（而非仅换配色），迭代升级时显式锁定已验收的领域核心微件。

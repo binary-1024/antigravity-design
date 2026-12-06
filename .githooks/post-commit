@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Automatically sync committed `plugins/agy-project-pilot` changes to
-# `~/.gemini/config/plugins/agy-project-pilot`.
+# Automatically sync committed `plugins/*` changes (`agy-project-pilot` and
+# `agy-agent-guard`) to `~/.gemini/config/plugins/`.
 
 set -euo pipefail
 

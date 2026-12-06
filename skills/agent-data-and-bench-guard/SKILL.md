@@ -7,13 +7,13 @@ description: >-
   Agent case dossiers / JSONL-Markdown contracts, building code/diff/log slicers or tool
   output wrappers, constructing or auditing evaluation benchmarks (`benchmarks/`, `corpus/`,
   `field_trials/`), or running batch dataset writes across symlinks / untracked directories.
-  Do NOT activate for ordinary Web/CLI/backend feature edits or general Code-to-Spec doc GC
-  (use `doc-truth-reconciler` for living architecture doc drift).
+  Do NOT activate for ordinary Web/CLI/backend feature edits, general codebase quality audits
+  (use `code-health-auditor`), or general Code-to-Spec doc GC (use `doc-truth-reconciler`).
 ---
 
 # Agent Data Contracts & Benchmark Guard (`agent-data-and-bench-guard`)
 
-Prevent YAML/JSONL schema drift, silent code/log truncation (missing omission markers that make cut files look complete), inner code-fence escapes, benchmark answer leakage, stack-frame redaction damage, and symlink data loss across Agent datasets and evaluation suites. *(For general Code-to-Spec living architecture doc drift, use sibling skill [doc-truth-reconciler](../doc-truth-reconciler/SKILL.md).)*
+Prevent YAML/JSONL schema drift, silent code/log truncation (missing omission markers that make cut files look complete), inner code-fence escapes, benchmark answer leakage, stack-frame redaction damage, and symlink data loss across Agent datasets and evaluation suites. *(For general codebase quality audits use `code-health-auditor`; for Code-to-Spec living architecture doc drift use `doc-truth-reconciler`.)*
 
 ---
 
@@ -22,17 +22,17 @@ Prevent YAML/JSONL schema drift, silent code/log truncation (missing omission ma
 Run [agent_data_bench_scan.py](./scripts/agent_data_bench_scan.py) to separate **100% objective `hard_errors`** from **semantic `advisories`**:
 
 > **Exact Script Paths**:
-> - Global install: `~/.gemini/config/plugins/agy-project-pilot/skills/agent-data-and-bench-guard/scripts/agent_data_bench_scan.py`
+> - Global Agent Skills install: `~/.agents/skills/agent-data-and-bench-guard/scripts/agent_data_bench_scan.py`
 > - Workspace override (if present): `.agents/skills/agent-data-and-bench-guard/scripts/agent_data_bench_scan.py`
 
 ```bash
 # Full scan (auto-detects contracts, slicers, shell/python writers, data dirs, and benchmarks):
-python3 ~/.gemini/config/plugins/agy-project-pilot/skills/agent-data-and-bench-guard/scripts/agent_data_bench_scan.py --root .
+python3 ~/.agents/skills/agent-data-and-bench-guard/scripts/agent_data_bench_scan.py --root .
 
 # Structured JSON, custom dir names, or strict CI gate (hard_errors only):
-python3 ~/.gemini/config/plugins/agy-project-pilot/skills/agent-data-and-bench-guard/scripts/agent_data_bench_scan.py --root . --json
-python3 ~/.gemini/config/plugins/agy-project-pilot/skills/agent-data-and-bench-guard/scripts/agent_data_bench_scan.py --root . --mode auto --bench-dirs "<dir1,dir2>" --data-dirs "<dir3>"
-python3 ~/.gemini/config/plugins/agy-project-pilot/skills/agent-data-and-bench-guard/scripts/agent_data_bench_scan.py --root . --errors-only
+python3 ~/.agents/skills/agent-data-and-bench-guard/scripts/agent_data_bench_scan.py --root . --json
+python3 ~/.agents/skills/agent-data-and-bench-guard/scripts/agent_data_bench_scan.py --root . --mode auto --bench-dirs "<dir1,dir2>" --data-dirs "<dir3>"
+python3 ~/.agents/skills/agent-data-and-bench-guard/scripts/agent_data_bench_scan.py --root . --errors-only
 ```
 
 ### Finding Tiers: `hard_errors` vs `advisories`

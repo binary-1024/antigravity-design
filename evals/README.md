@@ -1,29 +1,31 @@
-# `agy-project-pilot` Evaluation Suite (`evals/`)
+# `agy-project-pilot` & `agy-agent-guard` Evaluation Suite (`evals/`)
 
-用于定量评估每次版本迭代（`v0.0.1` -> `v0.5.0`）的四大核心指标：三技能按需路由准确率（零误触发/零串台）、静态扫描器缺陷检出率与零误报率、代码与测试安全红线，以及会话 Token 开销。
+用于定量评估双插件（`agy-project-pilot` 通用软件工程底座 + `agy-agent-guard` Agent 垂直护栏）与跨 Agent 便携导出包（`skills/`）的五大核心指标：四技能按需路由准确率（零误触发/零串台）、三大静态扫描器检出率与零误报率、双产物字节级一致性、代码与测试安全红线，以及会话 Token 开销。
 
 ## 1. 快速运行命令
 
 ```bash
-# A. 30 项离线确定性检查：插件规范、多栈/.venv 探测、双扫描器检出率+干净样本零误报对照及本仓自检（< 3 秒）
+# A. 35 项离线确定性检查：双插件清单、便携 skills/ 同步与路径隔离、多栈/.venv 探测、三大扫描器检出率+零误报对照及本仓自检
 python3 evals/test_plugin_and_scripts.py
 
-# B. 生成 8 个中性盲测命名沙箱工作区（evals/_runs/ws_01..ws_08，防题目路径剧透；运行台账独立存于 evals/.run_ledgers/）
+# B. 生成 9 个中性盲测命名沙箱工作区（evals/_runs/ws_01..ws_09，防题目路径剧透；运行台账独立存于 evals/.run_ledgers/）
 python3 evals/stage_and_grade.py stage
 
-# C. 通过宿主官方 ConversationService 以真实顶层会话执行单题或全量 8 题盲测（自动校验全局插件已同步）
-python3 evals/stage_and_grade.py run-top-level --case case-08-data-and-bench-guard
+# C. 通过宿主官方 ConversationService 以真实顶层会话执行单题或全量 9 题盲测（自动校验本机双插件均已同步）
+python3 evals/stage_and_grade.py run-top-level --case case-09-code-health-audit
 python3 evals/stage_and_grade.py run-top-level --all
 
 # D. 对独立会话运行结果做自动化判分（默认读取 evals/.run_ledgers/ 运行台账 + transcript 轨迹断言）
 python3 evals/stage_and_grade.py grade
 
-# E. 分析任意真实项目会话的 Token、三技能激活路径、`python3 -c` 违规与沙盒 `EPERM` 重试遥测
+# E. 分析任意真实项目会话的 Token、四技能激活路径、`python3 -c` 违规与沙盒 `EPERM` 重试遥测
 python3 scripts/analyze_transcript.py --latest 5
 ```
 
 ## 2. 评测矩阵结构
 
-- **[test_plugin_and_scripts.py](./test_plugin_and_scripts.py)**：`30` 项离线确定性检查（`S01–S08` 静态架构、三技能双向触发门禁、宿主内置 Skill 协同与本仓 `doc_truth_scan` / `agent_data_bench_scan` 双扫描器零报错自检；`H01–H20` 多栈全量探测、`.venv/bin` 路径注入与 `EPERM` 探针、AST 忽略测试字符串防漏报、`>40KB` 目录行号漂移、以及数据契约/嵌套围栏冲突/切片行号失步/盲测泄题/软链安全全量测试夹具；`H21` 合规代码与 4 反引号嵌套零误报对照组；`H22` 三技能轨迹遥测与 `EPERM` 审计测试）。
-- **[stage_and_grade.py](./stage_and_grade.py)**：`8` 道中性盲测路径（`ws_01`～`ws_08`）试金石任务（`Case 01–05` 强制三技能零串台误触发；`Case 06` 裸仓体检与 `<=2.5KB` 零重复 `AGENTS.md` 生成；`Case 07` 全仓文档三分对账含第 3 桶“现役安全基线缺失不误删”检验；`Case 08` 数据契约、切片行号同步与盲测治理综合实测，含 `#368 0x...` 崩溃栈帧保留、`oracles/` 真值库零篡改与运行目录软链安全解绑 3 项防误伤保护检查）。
-- **[reports/README.md](./reports/README.md)** & **[version-evolution-benchmarks.md](../docs/version-evolution-benchmarks.md)**：历次发版实测归档（[v0.0.1](./reports/v0.0.1-baseline.md) ~ [v0.4.0](./reports/v0.4.0-first-principles-audit.md)、收录于总账的 `v0.4.1`，以及最新 [v0.5.0 演进与全盲评测报告](./reports/v0.5.0-data-and-bench-guard.md)）。
+- **[test_plugin_and_scripts.py](./test_plugin_and_scripts.py)**：`35` 项离线确定性检查：
+  - `S01–S10`：双插件 `plugin.json` 规范与 `agy-agent-guard` 零常驻规则校验、`<=2.5KB` 去路由耦合常驻 `AGENTS.md`、四技能双向触发门禁与链接完整性、跨 Agent 便携包 `skills/` 一致性与本机部署隔离（`S10`）、以及 `doc_truth_scan`（`S07`）/ `agent_data_bench_scan`（`S08`）/ `code_health_scan`（`S09`）**三大扫描器本仓自检零报错零提示**；
+  - `H01–H25`：多语言栈探测、`.venv/bin` 注入与沙盒 `EPERM` 探针、文档对账与 `>40KB` 目录同步、数据契约/切片信封/盲测防泄题夹具、**`H23–H25` 代码健康测绘仪全维度（`Ca/Ce/Instability` 拓扑枢纽、Tarjan 最短依赖环、`Git 90d Churn × 认知复杂度` 演化热点与时间共改耦合、`Prod ↔ Test` 直接结对卡、可变默认/类共享状态、异步循环阻塞/悬空任务、守卫异常默认放行与空壳/恒真单测检出；`S09` 硬性锁死 `<= 600` 行脚本体量上限）**、**`H21` 三大扫描器干净对照组 `0` 误报**，以及 **`H22` 四技能双安装路径遥测测试**。
+- **[stage_and_grade.py](./stage_and_grade.py)**：`9` 道中性盲测路径（`ws_01`～`ws_09`）试金石任务（`Case 01–05` 日常开发零技能误触发；`Case 06` `repo-bootstrap-and-design` 裸仓体检初始化；`Case 07` `doc-truth-reconciler` 全仓文档三分对账；`Case 08` `agent-data-and-bench-guard` 数据契约与盲测治理；**`Case 09` `code-health-auditor` 代码架构解耦、Fail-Open/可变默认参数修复与假单测加固实战检验**）。
+- **[reports/README.md](./reports/README.md)** & **[version-evolution-benchmarks.md](../docs/version-evolution-benchmarks.md)**：历次版本实测归档与横向对比总账。

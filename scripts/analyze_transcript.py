@@ -3,11 +3,11 @@
 
 Parses Antigravity `.system_generated/logs/transcript.jsonl` (auto-upgrading to
 `transcript_full.jsonl` when present) to produce objective telemetry for evaluating
-the 3-skill `agy-project-pilot` Command-Center plugin:
+the dual-plugin `agy-project-pilot` + `agy-agent-guard` suite (4 skills, 5 scanners/helpers):
   - Step & turn counts, tool call distribution
   - Token usage (`input_tokens`, `output_tokens`, `cache_read_tokens`, cache ratio)
   - Command failure, `python3 -c` violation & sandbox `EPERM` retry friction
-  - 3-skill progressive disclosure audit (`SKILL.md`, `references/*`, all 4 helper scripts)
+  - 4-skill progressive disclosure audit (`SKILL.md`, `references/*`, all 5 helper scripts)
   - Subagent (`research`, `browser`, `self`) & `swarm` delegation audit
   - User mid-flight correction / re-steering signals
 
@@ -30,7 +30,9 @@ from typing import Any
 DEFAULT_BRAIN_DIR = Path.home() / ".gemini" / "antigravity" / "brain"
 
 PLUGIN_SKILL_NAMES = (
-    "agy-project-pilot",
+    "repo-bootstrap-and-design",
+    "agy-project-pilot",  # legacy alias for historical v0.0.1..v0.5.0 transcripts
+    "code-health-auditor",
     "doc-truth-reconciler",
     "agent-data-and-bench-guard",
 )
@@ -38,6 +40,7 @@ PLUGIN_SKILL_NAMES = (
 HELPER_SCRIPTS = (
     "preflight_check.py",
     "init_agy_project.py",
+    "code_health_scan.py",
     "doc_truth_scan.py",
     "agent_data_bench_scan.py",
 )
@@ -123,8 +126,6 @@ def analyze_transcript_file(jsonl_path: Path) -> dict[str, Any]:
     final_model_texts: list[str] = []
     last_turn_text = ""
 
-    last_tool_calls_at_step: dict[int, list[dict[str, Any]]] = {}
-
     for raw_line in lines:
         if not raw_line.strip():
             continue
@@ -153,13 +154,11 @@ def analyze_transcript_file(jsonl_path: Path) -> dict[str, Any]:
                 last_turn_text = content
 
             tcs = step.get("tool_calls") or []
-            parsed_tcs = []
             for tc in tcs:
                 name = tc.get("name", "unknown")
                 raw_args = tc.get("args") or {}
                 args = {k: parse_arg_val(v) for k, v in raw_args.items()}
                 tool_counts[name] += 1
-                parsed_tcs.append({"name": name, "args": args})
 
                 if name == "read_file":
                     fpath = str(args.get("Path", ""))
@@ -208,9 +207,6 @@ def analyze_transcript_file(jsonl_path: Path) -> dict[str, Any]:
                         final_model_texts.append(qs_json)
                         last_turn_text = qs_json
 
-            if parsed_tcs:
-                last_tool_calls_at_step[sidx] = parsed_tcs
-
         elif stype == "GENERIC":
             if re.search(r"Command exited with code [1-9]\d*", content):
                 failed_commands += 1
@@ -226,6 +222,7 @@ def analyze_transcript_file(jsonl_path: Path) -> dict[str, Any]:
 
     activated_skills = list(dict.fromkeys(Path(p).parent.name for p in installed_skill_reads))
     any_plugin_activated = any(s in PLUGIN_SKILL_NAMES for s in activated_skills)
+    bootstrap_activated = ("repo-bootstrap-and-design" in activated_skills) or ("agy-project-pilot" in activated_skills)
 
     return {
         "conversation_id": conv_id,
@@ -257,7 +254,9 @@ def analyze_transcript_file(jsonl_path: Path) -> dict[str, Any]:
         },
         "pilot_telemetry": {
             "any_plugin_skill_activated": any_plugin_activated,
-            "agy_pilot_skill_activated": "agy-project-pilot" in activated_skills,
+            "bootstrap_skill_activated": bootstrap_activated,
+            "agy_pilot_skill_activated": bootstrap_activated,
+            "code_auditor_skill_activated": "code-health-auditor" in activated_skills,
             "doc_reconciler_skill_activated": "doc-truth-reconciler" in activated_skills,
             "data_bench_guard_skill_activated": "agent-data-and-bench-guard" in activated_skills,
             "all_skills_read": activated_skills,

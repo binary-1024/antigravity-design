@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" fill="none">
+  <!-- 10% safe margin baked in (content within 26..230) -->
+  <defs>
+    <linearGradient id="guardBg" x1="32" y1="32" x2="224" y2="224" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#1E1B4B"/>
+    </linearGradient>
+    <linearGradient id="guardShield" x1="64" y1="48" x2="192" y2="208" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22D3EE"/>
+      <stop offset="55%" stop-color="#818CF8"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+  </defs>
+  <rect x="28" y="28" width="200" height="200" rx="44" fill="url(#guardBg)" stroke="url(#guardShield)" stroke-width="8"/>
+  <!-- Shield contour -->
+  <path d="M128 54L188 78V128C188 166 162 194 128 206C94 194 68 166 68 128V78L128 54Z" stroke="url(#guardShield)" stroke-width="8" fill="#0F172A" fill-opacity="0.55"/>
+  <!-- Verification checkmark & data contract bars -->
+  <path d="M98 130L118 150L160 106" stroke="#34D399" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="128" cy="84" r="6" fill="#22D3EE"/>
+</svg>

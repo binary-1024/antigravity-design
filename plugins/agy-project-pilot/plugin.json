@@ -2,11 +2,11 @@
   "name": "agy-project-pilot",
   "displayName": "Antigravity Project Pilot",
   "version": "0.5.0",
-  "description": "Engineering workflow plugin for Google Antigravity: right-sized task routing, pre-commit side-effect checks, lean project AGENTS.md bootstrap, AST/Git code-to-doc reconciliation, and Agent data-contract & blind-benchmark guards.",
+  "description": "General software engineering foundation plugin for Google Antigravity: right-sized task routing, pre-commit side-effect checks, lean AGENTS.md bootstrap, codebase architecture/reliability/test evaluation, and AST/Git code-to-doc reconciliation.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
-    "使用 agy-project-pilot 对当前项目做体检并生成精简的项目专属 AGENTS.md",
-    "使用 doc-truth-reconciler 以源码与 Git 历史为准核对并清理全仓过期文档",
-    "使用 agent-data-and-bench-guard 检查项目的 Agent 数据契约、切片截断标注与盲测防泄题风险"
+    "使用 repo-bootstrap-and-design 对当前项目做环境探针并生成精简的项目专属 AGENTS.md",
+    "使用 code-health-auditor 对当前项目源码做架构复杂度、运行可靠性与单测含金量深度评估",
+    "使用 doc-truth-reconciler 以源码与 Git 历史为准核对并清理全仓过期文档"
   ]
 }

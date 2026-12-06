@@ -1,10 +1,11 @@
 # 版本评测报告归档目录（`evals/reports/`）
 
-本目录按版本归档 `agy-project-pilot` 从 `v0.0.1` 到 `v0.5.0` 的实测基准与回归报告。跨全版本的统一指标横向对比总表见 [version-evolution-benchmarks.md](../../docs/version-evolution-benchmarks.md)。
+本目录按版本归档仓库从 `v0.0.1` 到近期各版本的实测基准与回归报告。跨全版本的统一指标横向对比总表与最新双插件架构说明见 [version-evolution-benchmarks.md](../../docs/version-evolution-benchmarks.md) 与 [README.md](../../README.md)。
 
 | 版本节点 | 对应报告 / 记录位置 | 核心里程碑与评测口径 |
 | :---: | :--- | :--- |
-| **`v0.5.0`（最新现行）** | [v0.5.0-data-and-bench-guard.md](./v0.5.0-data-and-bench-guard.md) | 新增第 3 技能 `agent-data-and-bench-guard`、30 项静态与干净样本零误报对照（`100%`）、8 题中性目录（`ws_01`～`ws_08`）顶层独立会话全盲满分（`36/36`） |
+| **`v0.6.0`（双插件架构与代码评估升级）** | 收录于 [version-evolution-benchmarks.md](../../docs/version-evolution-benchmarks.md) | 拆分为通用底座 `agy-project-pilot` + Agent 护栏 `agy-agent-guard` 双插件并导出便携 `skills/`；新增 `code-health-auditor`，34 项离线测试全绿与 9 题盲测体系 |
+| `v0.5.0`（历史归档） | [v0.5.0-data-and-bench-guard.md](./v0.5.0-data-and-bench-guard.md) | 新增 `agent-data-and-bench-guard`、30 项静态与干净样本零误报对照（`100%`）、8 题中性目录（`ws_01`～`ws_08`）顶层独立会话全盲满分（`36/36`） |
 | `v0.4.1`（历史归档） | 收录于 [version-evolution-benchmarks.md](../../docs/version-evolution-benchmarks.md) | 移除隐藏目录干扰、全量 7 题同批次顶层独立会话校准（`29/29`） |
 | `v0.4.0`（历史归档） | [v0.4.0-first-principles-audit.md](./v0.4.0-first-principles-audit.md) | 规则去重瘦身、消除项目 `AGENTS.md` 双重拷贝、区分脚本硬错误与阅读提醒（`24/24`） |
 | `v0.3.0`（历史归档） | [v0.3.0-field-calibration.md](./v0.3.0-field-calibration.md) | 提交前副作用检查、沙盒 `.venv` 执行权限探针、`>40KB` 文档目录同步与顶层会话评测闭环 |

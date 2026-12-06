@@ -1,0 +1,12 @@
+{
+  "name": "agy-agent-guard",
+  "displayName": "Antigravity Agent Guard",
+  "version": "0.5.0",
+  "description": "Agent-vertical engineering guardrails for Google Antigravity: dual-layer case/data contracts, causal code/log truncation envelopes, and blind-benchmark anti-leakage scanners.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "使用 agent-data-and-bench-guard 检查项目的 Agent 数据契约、切片截断标注与盲测防泄题风险",
+    "扫描 benchmarks 与 corpus 目录是否存在评测答案后缀泄露或跨目录软链覆盖风险",
+    "审计代码与日志切片函数是否同步行号范围并输出显式省略提示"
+  ]
+}

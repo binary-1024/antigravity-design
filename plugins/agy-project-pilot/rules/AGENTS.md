@@ -17,6 +17,4 @@
    - Persist state in `STATUS.md`. Cite `file:line` & real outputs; mark unknowns `TODO(confirm)` / `【待补】`.
    - **In-Place Doc Sync & `>40KB` TOC**: Overwrite superseded clauses in place; badge unbuilt specs `[设计预留 / 待实装]`; never delete unbuilt specs unconfirmed. On `>40KB` docs, read `L1-L50` TOC then line slices.
 4. **On-Demand Skills**:
-   - **`agy-project-pilot`**: ONLY for repo bootstrap (`AGENTS.md`), 5-stage design / delta QA, UI craft, Swarm, or 3+ source / 3,000+ word specs.
-   - **`doc-truth-reconciler`**: ONLY for full-repo doc GC, truth audits, milestone closeouts, or pre-roadmap checks.
-   - **`agent-data-and-bench-guard`**: ONLY for Agent case/data contracts, slice/log envelopes, dataset writes, or blind-bench audits.
+   - Never load workflow or audit `SKILL.md` runbooks on 1–2 file edits, config tweaks, or initial ambiguity checks; activate a specialist skill ONLY when the request explicitly matches its `<skills>` trigger gate.

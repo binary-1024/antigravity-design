@@ -6,9 +6,9 @@ fast verification commands, subshell `PATH` setup, and repo-specific boundaries)
 workspace `AGENTS.md` never duplicates or drifts from global `agy-project-pilot` rules.
 
 Usage examples:
-  python3 ~/.gemini/config/plugins/agy-project-pilot/skills/agy-project-pilot/scripts/init_agy_project.py --dry-run
-  python3 ~/.gemini/config/plugins/agy-project-pilot/skills/agy-project-pilot/scripts/init_agy_project.py --target . --with-design-suite
-  python3 ~/.gemini/config/plugins/agy-project-pilot/skills/agy-project-pilot/scripts/init_agy_project.py --target . --with-spec-dir auth-redesign
+  python3 init_agy_project.py --dry-run
+  python3 init_agy_project.py --target . --with-design-suite
+  python3 init_agy_project.py --target . --with-spec-dir auth-redesign
 """
 
 from __future__ import annotations

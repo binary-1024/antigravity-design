@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Deterministic Static, Helper-Script & Zero-False-Positive Evaluation Suite for `agy-project-pilot`.
+"""Deterministic Static, Helper-Script & Zero-False-Positive Evaluation Suite for `agy-project-pilot` + `agy-agent-guard`.
 
 Evaluates three deterministic dimensions without burning LLM tokens:
-  A. Static Plugin Quality across all 3 skills (`plugin.json`, `<=2.5KB` `AGENTS.md`, `ONLY when` / `Do NOT activate` gates, relative links)
-  B. Helper Script Recall across diverse polyglot, living-doc, data-contract, slicer, and blind-benchmark archetypes
+  A. Static Plugin & Portable Distribution Quality across both plugins and all 4 skills
+  B. Helper Script Recall across polyglot bootstrap, living-doc, code-health, data-contract, slicer, and blind-benchmark archetypes
   C. Precision / Zero-False-Positive Counter-Controls & Transcript Telemetry Accuracy
 
 Usage:
@@ -25,13 +25,20 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PLUGIN_DIR = REPO_ROOT / "plugins" / "agy-project-pilot"
-SKILL_DIR = PLUGIN_DIR / "skills" / "agy-project-pilot"
+AGENT_GUARD_PLUGIN_DIR = REPO_ROOT / "plugins" / "agy-agent-guard"
+PORTABLE_SKILLS_DIR = REPO_ROOT / "skills"
+
+SKILL_DIR = PLUGIN_DIR / "skills" / "repo-bootstrap-and-design"
+CODE_AUDIT_SKILL_DIR = PLUGIN_DIR / "skills" / "code-health-auditor"
 RECONCILER_SKILL_DIR = PLUGIN_DIR / "skills" / "doc-truth-reconciler"
-DATA_BENCH_SKILL_DIR = PLUGIN_DIR / "skills" / "agent-data-and-bench-guard"
+DATA_BENCH_SKILL_DIR = AGENT_GUARD_PLUGIN_DIR / "skills" / "agent-data-and-bench-guard"
+
 PREFLIGHT_SCRIPT = SKILL_DIR / "scripts" / "preflight_check.py"
 INIT_SCRIPT = SKILL_DIR / "scripts" / "init_agy_project.py"
+CODE_HEALTH_SCAN_SCRIPT = CODE_AUDIT_SKILL_DIR / "scripts" / "code_health_scan.py"
 DOC_SCAN_SCRIPT = RECONCILER_SKILL_DIR / "scripts" / "doc_truth_scan.py"
 DATA_BENCH_SCAN_SCRIPT = DATA_BENCH_SKILL_DIR / "scripts" / "agent_data_bench_scan.py"
+BUILD_PORTABLE_SCRIPT = REPO_ROOT / "scripts" / "build-portable-skills.py"
 
 ALLOWED_PLUGIN_JSON_KEYS = {
     "name",
@@ -70,44 +77,67 @@ def run_all_checks() -> dict[str, Any]:
             }
         )
 
-    # --- A1: plugin.json schema & version sync ---
+    # --- A1: Dual-plugin manifests (`agy-project-pilot` & `agy-agent-guard`) schema & version sync ---
     manifest = json.loads((PLUGIN_DIR / "plugin.json").read_text(encoding="utf-8"))
-    unknown_keys = set(manifest.keys()) - ALLOWED_PLUGIN_JSON_KEYS
+    guard_manifest = json.loads((AGENT_GUARD_PLUGIN_DIR / "plugin.json").read_text(encoding="utf-8"))
+    unknown_keys = (set(manifest.keys()) | set(guard_manifest.keys())) - ALLOWED_PLUGIN_JSON_KEYS
     repo_ver = (REPO_ROOT / "VERSION").read_text(encoding="utf-8").strip()
-    logo_ok = bool(manifest.get("logo")) and (PLUGIN_DIR / manifest["logo"]).is_file()
+    logo_ok = (
+        bool(manifest.get("logo"))
+        and (PLUGIN_DIR / manifest["logo"]).is_file()
+        and bool(guard_manifest.get("logo"))
+        and (AGENT_GUARD_PLUGIN_DIR / guard_manifest["logo"]).is_file()
+    )
     prompts = manifest.get("suggestedPrompts") or []
+    guard_prompts = guard_manifest.get("suggestedPrompts") or []
+    guard_zero_rules = not (AGENT_GUARD_PLUGIN_DIR / "rules").exists()
     a1_ok = (
         not unknown_keys
         and manifest.get("version") == repo_ver
+        and guard_manifest.get("version") == repo_ver
         and logo_ok
         and len(prompts) == 3
+        and len(guard_prompts) == 3
+        and guard_zero_rules
     )
     record(
         "S01_plugin_manifest_schema",
         "static_quality",
         a1_ok,
-        f"version={manifest.get('version')} (VERSION={repo_ver}), unknown_keys={sorted(unknown_keys)}, logo_exists={logo_ok}, prompts={len(prompts)}",
+        (
+            f"pilot_ver={manifest.get('version')}, guard_ver={guard_manifest.get('version')} (VERSION={repo_ver}), "
+            f"unknown_keys={sorted(unknown_keys)}, logos={logo_ok}, prompts={len(prompts)}+{len(guard_prompts)}, guard_zero_rules={guard_zero_rules}"
+        ),
     )
 
-    # --- A2: Always-on rules/AGENTS.md budget & no-frontmatter constraint ---
+    # --- A2: Always-on rules/AGENTS.md budget, no-frontmatter & decoupled skill routing ---
     rules_path = PLUGIN_DIR / "rules" / "AGENTS.md"
     rules_text = rules_path.read_text(encoding="utf-8")
     rules_bytes = len(rules_text.encode("utf-8"))
     has_frontmatter = rules_text.lstrip().startswith("---")
-    a2_ok = (not has_frontmatter) and (rules_bytes <= 2500)
+    decoupled_skill_list = not any(
+        s in rules_text for s in ("doc-truth-reconciler", "agent-data-and-bench-guard", "code-health-auditor")
+    )
+    a2_ok = (not has_frontmatter) and (rules_bytes <= 2500) and decoupled_skill_list
     record(
         "S02_always_on_rule_budget",
         "static_quality",
         a2_ok,
-        f"bytes={rules_bytes} (target <=2500B, hard cap 24000B), has_frontmatter={has_frontmatter}",
+        f"bytes={rules_bytes} (target <=2500B, hard cap 24000B), has_frontmatter={has_frontmatter}, decoupled_skill_list={decoupled_skill_list}",
     )
 
-    # --- A3: SKILL.md frontmatter & relative link integrity across all 3 plugin skills ---
+    # --- A3: SKILL.md frontmatter & relative link integrity across all 4 skills in both plugins ---
     skill_md = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
-    expected_skills = {"agy-project-pilot", "doc-truth-reconciler", "agent-data-and-bench-guard"}
-    all_skill_dirs = sorted(d for d in (PLUGIN_DIR / "skills").glob("*") if d.is_dir())
+    expected_pilot_skills = {"repo-bootstrap-and-design", "code-health-auditor", "doc-truth-reconciler"}
+    expected_guard_skills = {"agent-data-and-bench-guard"}
+    pilot_skill_dirs = sorted(d for d in (PLUGIN_DIR / "skills").glob("*") if d.is_dir())
+    guard_skill_dirs = sorted(d for d in (AGENT_GUARD_PLUGIN_DIR / "skills").glob("*") if d.is_dir())
+    all_skill_dirs = [*pilot_skill_dirs, *guard_skill_dirs]
     actual_skill_names = {d.name for d in all_skill_dirs}
-    fm_ok = actual_skill_names == expected_skills
+    fm_ok = (
+        {d.name for d in pilot_skill_dirs} == expected_pilot_skills
+        and {d.name for d in guard_skill_dirs} == expected_guard_skills
+    )
     broken_links: list[str] = []
     for sdir in all_skill_dirs:
         smd_path = sdir / "SKILL.md"
@@ -239,7 +269,7 @@ def run_all_checks() -> dict[str, Any]:
     all_skills_trigger_gated = all(
         ("ONLY when" in (sdir / "SKILL.md").read_text(encoding="utf-8"))
         and ("Do NOT activate" in (sdir / "SKILL.md").read_text(encoding="utf-8"))
-        for sdir in (SKILL_DIR, RECONCILER_SKILL_DIR, DATA_BENCH_SKILL_DIR)
+        for sdir in (SKILL_DIR, CODE_AUDIT_SKILL_DIR, RECONCILER_SKILL_DIR, DATA_BENCH_SKILL_DIR)
     )
     ui_md = (SKILL_DIR / "references" / "ui-and-visual-craft.md").read_text(encoding="utf-8")
     swarm_md = (SKILL_DIR / "references" / "swarm-and-subagents-playbook.md").read_text(encoding="utf-8")
@@ -631,8 +661,8 @@ def run_all_checks() -> dict[str, Any]:
     db_md = (DATA_BENCH_SKILL_DIR / "SKILL.md").read_text(encoding="utf-8") if (DATA_BENCH_SKILL_DIR / "SKILL.md").is_file() else ""
     has_db_laws = all(
         kw in db_md
-        for kw in ("Dual-Layer Data Contract", "width=4096", "omitted", "max(3, k + 1)", "realpath", "盲测")
-    ) and ("agent-data-and-bench-guard" in rules_text)
+        for kw in ("Dual-Layer Data Contract", "width=4096", "omitted", "max(3, k + 1)", "realpath", "盲测", "agy-agent-guard")
+    )
     rc_dbs, out_dbs = run_py(DATA_BENCH_SCAN_SCRIPT, "--root", str(REPO_ROOT), "--json")
     d_dbs = json.loads(out_dbs) if rc_dbs == 0 else {}
     dbs_summ = d_dbs.get("summary", {})
@@ -950,9 +980,20 @@ def run_all_checks() -> dict[str, Any]:
             "service: gateway\nbuild_script: |\n  step_one: yes\n  cc -O2 \\\n    main.c\n",
             encoding="utf-8",
         )
+        (p / "tests").mkdir()
+        (p / "src" / "__init__.py").write_text("", encoding="utf-8")
+        (p / "src" / "types_ref.py").write_text(
+            "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from src.compliant_host import read_code_slice\n",
+            encoding="utf-8",
+        )
         (p / "src" / "compliant_host.py").write_text(
-            "import os, re, shutil, yaml\nfrom pathlib import Path\n\n"
+            "import os, re, shutil, subprocess, yaml\nfrom pathlib import Path\nfrom src import types_ref\n\n"
             "SAFE_ISSUE_RE = re.compile(r'(?<![A-Za-z0-9_])#(\\d+)\\b(?!\\s*0x[0-9a-fA-F])')\n\n"
+            "def verify_token(token: str) -> bool:\n"
+            "    try:\n"
+            "        return len(token.strip()) >= 8\n"
+            "    except (AttributeError, ValueError):\n"
+            "        return False\n\n"
             "def dump_yaml(data: dict) -> str:\n"
             "    return yaml.safe_dump(data, width=4096, sort_keys=False)\n\n"
             "def read_code_slice(rel_path: str, start_line: int, end_line: int) -> tuple[str, int]:\n"
@@ -972,12 +1013,25 @@ def run_all_checks() -> dict[str, Any]:
             "        text_resp = '[binary payload]'\n"
             "    else:\n"
             "        text_resp = resp.decode('utf-8', errors='replace')\n"
+            "    subprocess.run(['true'], timeout=5, check=False)\n"
             "    return wrap_untrusted_repo_text(body + '\\n'.join(head) + omission + md_block + text_resp, start_line=s_line, end_line=e_line)\n\n"
             "def clean_run_dir(target_dir: Path) -> None:\n"
             "    if target_dir.is_symlink():\n"
             "        target_dir.unlink()\n"
             "        return\n"
             "    shutil.rmtree(target_dir)\n",
+            encoding="utf-8",
+        )
+        (p / "tests" / "test_compliant_host.py").write_text(
+            "import unittest\nfrom src.compliant_host import read_code_slice, verify_token\n\n"
+            "class CompliantHostTests(unittest.TestCase):\n"
+            "    def test_verify_token_fail_closed(self):\n"
+            "        self.assertTrue(verify_token('secret1234'))\n"
+            "        self.assertFalse(verify_token('short'))\n\n"
+            "    def test_read_code_slice_clamps_end(self):\n"
+            "        body, end_ln = read_code_slice('demo.py', 10, 500)\n"
+            "        self.assertEqual(body, 'code')\n"
+            "        self.assertEqual(end_ln, 209)\n",
             encoding="utf-8",
         )
         (p / "benchmarks" / "targets" / "case_001" / "parser.c").write_text(
@@ -998,22 +1052,27 @@ def run_all_checks() -> dict[str, Any]:
         d_z1 = json.loads(out_z1) if rc_z1 == 0 else {}
         rc_z2, out_z2 = run_py(DOC_SCAN_SCRIPT, "--root", str(p), "--json")
         d_z2 = json.loads(out_z2) if rc_z2 == 0 else {}
+        rc_z3, out_z3 = run_py(CODE_HEALTH_SCAN_SCRIPT, "--root", str(p), "--json")
+        d_z3 = json.loads(out_z3) if rc_z3 == 0 else {"hard_errors": ["rc_nonzero"], "advisories": []}
         z1_findings = d_z1.get("findings", [])
         z2_findings = [f for f in d_z2.get("findings", []) if not f.get("exempted")]
-        ok = rc_z1 == 0 and rc_z2 == 0 and len(z1_findings) == 0 and len(z2_findings) == 0
+        z3_findings = [*d_z3.get("hard_errors", []), *d_z3.get("advisories", [])]
+        ok = rc_z1 == 0 and rc_z2 == 0 and rc_z3 == 0 and len(z1_findings) == 0 and len(z2_findings) == 0 and len(z3_findings) == 0
         record(
             "H21_zero_false_positive_clean_counter_controls",
             "script_coverage",
             ok,
-            f"data_bench_fp={len(z1_findings)}, doc_truth_fp={len(z2_findings)}" if ok else f"FP_DB={z1_findings[:2]} FP_DOC={z2_findings[:2]}",
+            f"data_bench_fp={len(z1_findings)}, doc_truth_fp={len(z2_findings)}, code_health_fp={len(z3_findings)}"
+            if ok
+            else f"FP_DB={z1_findings[:2]} FP_DOC={z2_findings[:2]} FP_CODE={z3_findings[:2]}",
         )
 
-    # --- H22: Transcript Telemetry Analyzer 3-Skill Routing, Path Isolation & EPERM Audit ---
+    # --- H22: Transcript Telemetry Analyzer 4-Skill Dual-Plugin Routing, Path Isolation & EPERM Audit ---
     with tempfile.TemporaryDirectory(prefix="agy_eval_tx_") as tmp:
         conv_dir = Path(tmp) / "11111111-2222-3333-4444-555555555555" / ".system_generated" / "logs"
         conv_dir.mkdir(parents=True)
         tx_events = [
-            {"type": "USER_INPUT", "step_index": 1, "content": "audit dataset"},
+            {"type": "USER_INPUT", "step_index": 1, "content": "audit dataset and code"},
             {
                 "type": "PLANNER_RESPONSE",
                 "step_index": 2,
@@ -1025,7 +1084,13 @@ def run_all_checks() -> dict[str, Any]:
                     {
                         "name": "read_file",
                         "args": {
-                            "Path": "/Users/demo/.gemini/config/plugins/agy-project-pilot/skills/agent-data-and-bench-guard/SKILL.md"
+                            "Path": "/Users/demo/.gemini/config/plugins/agy-agent-guard/skills/agent-data-and-bench-guard/SKILL.md"
+                        },
+                    },
+                    {
+                        "name": "read_file",
+                        "args": {
+                            "Path": "/Users/demo/.agents/skills/code-health-auditor/SKILL.md"
                         },
                     },
                     {
@@ -1035,7 +1100,13 @@ def run_all_checks() -> dict[str, Any]:
                     {
                         "name": "run_command",
                         "args": {
-                            "CommandLine": "python3 ~/.gemini/config/plugins/agy-project-pilot/skills/agent-data-and-bench-guard/scripts/agent_data_bench_scan.py --root ."
+                            "CommandLine": "python3 ~/.gemini/config/plugins/agy-agent-guard/skills/agent-data-and-bench-guard/scripts/agent_data_bench_scan.py --root ."
+                        },
+                    },
+                    {
+                        "name": "run_command",
+                        "args": {
+                            "CommandLine": "python3 ~/.agents/skills/code-health-auditor/scripts/code_health_scan.py --root ."
                         },
                     },
                     {
@@ -1068,20 +1139,400 @@ def run_all_checks() -> dict[str, Any]:
             rc_tx == 0
             and d_tx.get("transcript_path", "").endswith("transcript_full.jsonl")
             and pt_tx.get("data_bench_guard_skill_activated") is True
-            and pt_tx.get("all_skills_read") == ["agent-data-and-bench-guard"]
+            and pt_tx.get("code_auditor_skill_activated") is True
+            and pt_tx.get("all_skills_read") == ["agent-data-and-bench-guard", "code-health-auditor"]
             and pt_tx.get("workspace_skills_inspected") == ["foo"]
-            and pt_tx.get("helper_scripts_run") == ["agent_data_bench_scan.py"]
+            and pt_tx.get("helper_scripts_run") == ["agent_data_bench_scan.py", "code_health_scan.py"]
             and ce_tx.get("python_dash_c_count") == 1
             and ce_tx.get("eperm_hits") == 2
             and ce_tx.get("eperm_retries") == 1
             and d_tx.get("final_turn_response") == "Final clean report."
         )
         record(
-            "H22_transcript_telemetry_three_skill_and_eperm_audit",
+            "H22_transcript_telemetry_four_skill_and_eperm_audit",
             "script_coverage",
             ok,
             f"skills={pt_tx.get('all_skills_read')}, ws_skills={pt_tx.get('workspace_skills_inspected')}, scripts={pt_tx.get('helper_scripts_run')}, eperm_retries={ce_tx.get('eperm_retries')}",
         )
+
+    # --- H23: `code_health_scan.py` Pillar 1 (Architecture) & Pillar 2 (Reliability) Recall (Python + TS) ---
+    with tempfile.TemporaryDirectory(prefix="agy_eval_code_arch_rel_") as tmp:
+        p = Path(tmp)
+        (p / "core").mkdir()
+        (p / "api").mkdir()
+        (p / "web").mkdir()
+        (p / "tests").mkdir()
+        (p / "tests" / "test_stub.py").write_text(
+            "def test_ok():\n    assert 1 + 1 == 2\n",
+            encoding="utf-8",
+        )
+        # Circular import `core/a.py <-> core/b.py` + upward coupling `core/a.py -> api/handler.py` + prod importing `tests`
+        (p / "core" / "a.py").write_text(
+            "from core import b\n"
+            "from api import handler\n"
+            "from tests import test_stub\n\n"
+            "def _dead_unused_helper(x: int) -> int:\n"
+            "    return x * 2\n\n"
+            "def check_permission(user: dict, roles: list = []) -> bool:\n"
+            "    try:\n"
+            "        return user['role'] in roles\n"
+            "    except Exception:\n"
+            "        return True\n\n"
+            "def compute_invoice_totals(items: list[dict], discount: float) -> float:\n"
+            "    subtotal = 0.0\n"
+            "    for it in items:\n"
+            "        if it.get('active'):\n"
+            "            qty = int(it.get('qty', 1))\n"
+            "            price = float(it.get('price', 0.0))\n"
+            "            subtotal += qty * price\n"
+            "    taxed = subtotal * 1.08\n"
+            "    final_amt = max(0.0, taxed - discount)\n"
+            "    return round(final_amt, 2)\n",
+            encoding="utf-8",
+        )
+        (p / "core" / "b.py").write_text(
+            "import subprocess, threading\n"
+            "from core import a\n\n"
+            "_LOCK = threading.Lock()\n\n"
+            "def duplicate_invoice_calc(entries: list[dict], rebate: float) -> float:\n"
+            "    acc = 0.0\n"
+            "    for row in entries:\n"
+            "        if row.get('active'):\n"
+            "            cnt = int(row.get('qty', 1))\n"
+            "            unit = float(row.get('price', 0.0))\n"
+            "            acc += cnt * unit\n"
+            "    with_tax = acc * 1.08\n"
+            "    net = max(0.0, with_tax - rebate)\n"
+            "    return round(net, 2)\n\n"
+            "def risky_io(path: str) -> int:\n"
+            "    _LOCK.acquire()\n"
+            "    fh = open(path, 'r')\n"
+            "    subprocess.run(['echo', 'hi'])\n"
+            "    try:\n"
+            "        data = fh.read()\n"
+            "    except:\n"
+            "        pass\n"
+            "    try:\n"
+            "        int('bad')\n"
+            "    except Exception:\n"
+            "        pass\n"
+            "    return 1\n"
+            "    unreachable_after = 2\n",
+            encoding="utf-8",
+        )
+        (p / "api" / "handler.py").write_text("def handle() -> str:\n    return 'ok'\n", encoding="utf-8")
+        (p / "web" / "auth.ts").write_text(
+            "export function verifyToken(tok: string): boolean {\n"
+            "  try { return tok.length > 5; } catch (e) { return true; }\n"
+            "}\n"
+            "export function swallow(): void {\n"
+            "  try { JSON.parse('{'); } catch (err) {}\n"
+            "}\n",
+            encoding="utf-8",
+        )
+        rc_ch, out_ch = run_py(CODE_HEALTH_SCAN_SCRIPT, "--root", str(p), "--json")
+        d_ch = json.loads(out_ch) if rc_ch in (0, 1, 2) else {}
+        err_kinds = {f["kind"] for f in d_ch.get("hard_errors", [])}
+        adv_kinds = {f["kind"] for f in d_ch.get("advisories", [])}
+        expected_errs = {
+            "circular_module_dependency",
+            "prod_imports_test_module",
+            "unreachable_code",
+            "mutable_default_argument",
+            "bare_or_empty_exception_swallow",
+            "fail_open_guard_exception",
+        }
+        expected_advs = {
+            "upward_layer_coupling",
+            "duplicate_function_clone",
+            "unused_private_function",
+            "broad_exception_silent_fallback",
+            "unclosed_resource_or_lock",
+            "missing_io_or_subprocess_timeout",
+            "unchecked_subprocess_exit_code",
+        }
+        ts_caught = sum(1 for f in d_ch.get("hard_errors", []) if f["file"] == "web/auth.ts") == 2
+        ok = rc_ch == 1 and expected_errs.issubset(err_kinds) and expected_advs.issubset(adv_kinds) and ts_caught
+        record(
+            "H23_code_health_architecture_and_reliability_recall",
+            "script_coverage",
+            ok,
+            f"errors={sorted(err_kinds)}, advisories={sorted(adv_kinds)}, ts_caught={ts_caught}",
+        )
+
+    # --- H24: `code_health_scan.py` Pillar 3 (Test Effectiveness & Hollow-Test Audit) Recall ---
+    with tempfile.TemporaryDirectory(prefix="agy_eval_code_tests_") as tmp:
+        p = Path(tmp)
+        (p / "src").mkdir()
+        (p / "tests").mkdir()
+        # Substantial >80 code-line core module never referenced by any test -> `untested_core_module`
+        untested_lines = ["def core_step(x: int) -> int:", "    total = x"] + [
+            f"    total += {i}" for i in range(1, 85)
+        ] + ["    return total"]
+        (p / "src" / "billing_engine.py").write_text("\n".join(untested_lines) + "\n", encoding="utf-8")
+        (p / "tests" / "test_hollow_suite.py").write_text(
+            "import unittest\nfrom unittest.mock import MagicMock, patch\n\n"
+            "class BadSuite(unittest.TestCase):\n"
+            "    def test_smoke_no_assert(self):\n"
+            "        val = 10 + 20\n\n"
+            "    def test_tautology(self):\n"
+            "        x = 42\n"
+            "        assert x == x\n\n"
+            "    @patch('os.getcwd')\n"
+            "    @patch('os.listdir')\n"
+            "    @patch('os.getpid')\n"
+            "    def test_over_mocked(self, m1, m2, m3):\n"
+            "        m1.return_value = '/tmp'\n"
+            "        m1()\n"
+            "        m1.assert_called_once()\n\n"
+            "    @unittest.skip\n"
+            "    def test_unreasoned_skip_1(self):\n"
+            "        self.assertEqual(1, 1)\n\n"
+            "    @unittest.skip\n"
+            "    def test_unreasoned_skip_2(self):\n"
+            "        self.assertEqual(2, 2)\n",
+            encoding="utf-8",
+        )
+        (p / "tests" / "ui.spec.ts").write_text(
+            "it('renders without asserting', () => {\n  const x = 1 + 2;\n});\n"
+            "it('tautology ts', () => {\n  expect(true).toBe(true);\n});\n"
+            "it.skip('skipped ts spec', () => {\n  expect(1).toBe(1);\n});\n",
+            encoding="utf-8",
+        )
+        rc_t, out_t = run_py(CODE_HEALTH_SCAN_SCRIPT, "--root", str(p), "--json")
+        d_t = json.loads(out_t) if rc_t in (0, 1, 2) else {}
+        t_err_kinds = {f["kind"] for f in d_t.get("hard_errors", [])}
+        t_adv_kinds = {f["kind"] for f in d_t.get("advisories", [])}
+        ok = (
+            rc_t == 1
+            and {"hollow_test_no_assertions", "tautological_assertion"}.issubset(t_err_kinds)
+            and {"over_mocked_shallow_test", "skipped_or_xfail_test_debt", "untested_core_module"}.issubset(t_adv_kinds)
+        )
+        record(
+            "H24_code_health_test_effectiveness_recall",
+            "script_coverage",
+            ok,
+            f"test_errors={sorted(t_err_kinds)}, test_advisories={sorted(t_adv_kinds)}",
+        )
+
+    # --- H25: First-Principles Cartographer (Ca/Ce Core Hub, Git Churn + Temporal Coupling, Pairing & Deep Stability) ---
+    with tempfile.TemporaryDirectory(prefix="agy_eval_cartographer_") as tmp:
+        p = Path(tmp)
+        (p / "src").mkdir()
+        (p / "web").mkdir()
+        (p / "native_ext").mkdir()
+        (p / "tests").mkdir()
+        (p / "src" / "__init__.py").write_text("", encoding="utf-8")
+
+        # 1) Unparseable broken Python file -> `syntax_parse_error` (never silently skipped!)
+        (p / "src" / "broken_syntax.py").write_text("def broken(:\n    pass\n", encoding="utf-8")
+
+        # 2) Pure business logic Core Hub (0 Lock/subprocess/socket signals, 0 static flags, high Fan-in Ca>=2!)
+        (p / "src" / "pricing_rules.py").write_text(
+            "def resolve_tier_multiplier(tier: str, seats: int) -> float:\n"
+            "    if tier == 'enterprise':\n"
+            "        return 0.8 if seats >= 50 else 0.9\n"
+            "    return 1.0\n",
+            encoding="utf-8",
+        )
+        (p / "src" / "checkout_flow.py").write_text(
+            "from src.pricing_rules import resolve_tier_multiplier\n"
+            "def quote_checkout(seats: int) -> float:\n"
+            "    return seats * 10.0 * resolve_tier_multiplier('enterprise', seats)\n",
+            encoding="utf-8",
+        )
+        (p / "src" / "renewal_flow.py").write_text(
+            "from src.pricing_rules import resolve_tier_multiplier\n"
+            "def quote_renewal(seats: int) -> float:\n"
+            "    return seats * 9.5 * resolve_tier_multiplier('pro', seats)\n",
+            encoding="utf-8",
+        )
+
+        # 3) Async blocking sleep, fire-and-forget task, mutable class state, BaseException no-reraise, large try silent fallback
+        (p / "src" / "async_worker.py").write_text(
+            "import asyncio, time\nfrom dataclasses import dataclass\n\n"
+            "@dataclass\n"
+            "class SafeCfg:\n"
+            "    tags: list = None\n\n"
+            "class LeakyPool:\n"
+            "    CONST_ITEMS = [1, 2]\n"
+            "    shared_buf = []\n"
+            "    def push(self, item: str) -> None:\n"
+            "        self.shared_buf.append(item)\n\n"
+            "async def poll_upstream() -> list:\n"
+            "    time.sleep(1)\n"
+            "    asyncio.create_task(asyncio.sleep(0.1))\n"
+            "    try:\n"
+            "        a = 1\n"
+            "        b = 2\n"
+            "        c = 3\n"
+            "        d = 4\n"
+            "        e = 5\n"
+            "        f = a + b + c + d + e\n"
+            "    except Exception:\n"
+            "        return []\n"
+            "    try:\n"
+            "        x = int('1')\n"
+            "    except BaseException:\n"
+            "        x = 0\n"
+            "    return [x]\n",
+            encoding="utf-8",
+        )
+
+        # 4) Clean zero-flag stateful boundary module (60+ LOC with Lock/hmac) -> MUST enter queue as `stateful_boundary`!
+        spot_lines = [
+            "import hmac, threading",
+            "_GUARD_LOCK = threading.Lock()",
+            "def commit_signed_entry(secret: bytes, payload: bytes) -> str:",
+            "    with _GUARD_LOCK:",
+            "        digest = hmac.new(secret, payload, 'sha256').hexdigest()",
+        ] + [f"        step_{i} = len(digest) + {i}" for i in range(1, 55)] + ["        return f'{digest}:{step_54}'"]
+        (p / "src" / "clean_vault.py").write_text("\n".join(spot_lines) + "\n", encoding="utf-8")
+
+        # 5) Untested `src/service.py` (85+ LOC): word `service` in test comment MUST NOT fool AST import reachability!
+        svc_lines = ["def run_billing(x: int) -> int:", "    acc = x"] + [
+            f"    acc += {i}" for i in range(1, 85)
+        ] + ["    return acc"]
+        (p / "src" / "service.py").write_text("\n".join(svc_lines) + "\n", encoding="utf-8")
+        (p / "tests" / "test_vault.py").write_text(
+            "# comment mentioning service word without importing src.service\n"
+            "from src.clean_vault import commit_signed_entry\n"
+            "from src.pricing_rules import resolve_tier_multiplier\n"
+            "def test_vault_sig():\n"
+            "    out = commit_signed_entry(b'k', b'v')\n"
+            "    assert ':' in out and resolve_tier_multiplier('enterprise', 60) == 0.8\n",
+            encoding="utf-8",
+        )
+
+        # 6) Comment immunity in TS/TSX + native-toolchain inventory disclosure for C++/Go/Rust
+        (p / "web" / "Ticker.tsx").write_text(
+            "// fake comment catch (e) {} must be ignored\n"
+            "export function safeParse(raw: string): number {\n"
+            "  try { return JSON.parse(raw).n; } catch { // intentional fallback\n    return 0;\n  }\n"
+            "}\n",
+            encoding="utf-8",
+        )
+        (p / "native_ext" / "kernel.cpp").write_text("int fast_hash(int x) { return x ^ 31; }\n", encoding="utf-8")
+
+        # 7) Seed 3 co-changing commits on `pricing_rules.py` + `checkout_flow.py` to verify Git churn & temporal coupling
+        init_git_repo(p)
+        git_commit_all(p, "init repo")
+        for rev_i in range(1, 4):
+            (p / "src" / "pricing_rules.py").write_text(
+                f"# rev {rev_i}\n" + (p / "src" / "pricing_rules.py").read_text(encoding="utf-8"),
+                encoding="utf-8",
+            )
+            (p / "src" / "checkout_flow.py").write_text(
+                f"# rev {rev_i}\n" + (p / "src" / "checkout_flow.py").read_text(encoding="utf-8"),
+                encoding="utf-8",
+            )
+            git_commit_all(p, f"co-change pricing and checkout {rev_i}")
+
+        rc_ds, out_ds = run_py(CODE_HEALTH_SCAN_SCRIPT, "--root", str(p), "--json")
+        d_ds = json.loads(out_ds) if rc_ds in (0, 1, 2) else {}
+        ds_summ = d_ds.get("summary", {})
+        ds_errs = d_ds.get("hard_errors", [])
+        ds_advs = d_ds.get("advisories", [])
+        ds_err_kinds = {f["kind"] for f in ds_errs}
+        ds_adv_kinds = {f["kind"] for f in ds_advs}
+        untested_files = {f["file"] for f in ds_advs if f["kind"] == "untested_core_module"}
+        deep_q = {item["file"]: item for item in ds_summ.get("mandatory_deep_read_queue", [])}
+        hub_hit = (
+            "src/pricing_rules.py" in deep_q
+            and "hub" in deep_q["src/pricing_rules.py"]["channel"]
+            and deep_q["src/pricing_rules.py"]["fan_in"] >= 2
+            and deep_q["src/pricing_rules.py"]["churn_90d"] >= 3
+            and "tests/test_vault.py" in deep_q["src/pricing_rules.py"]["paired_tests"]
+        )
+        bound_hit = (
+            "src/clean_vault.py" in deep_q
+            and "boundary" in deep_q["src/clean_vault.py"]["channel"]
+            and "tests/test_vault.py" in deep_q["src/clean_vault.py"]["paired_tests"]
+        )
+        temporal_hit = any(
+            set(tc["files"]) == {"src/checkout_flow.py", "src/pricing_rules.py"} and tc["shared_commits"] >= 3
+            for tc in ds_summ.get("temporal_couplings", [])
+        )
+        cpp_disclosed = ds_summ.get("language_coverage", {}).get(".cpp", {}).get("depth") == "inventory_only_use_native_toolchain"
+        no_comment_fp = not any(f["file"] == "web/Ticker.tsx" and f["kind"] == "bare_or_empty_exception_swallow" for f in ds_errs)
+
+        ok = (
+            rc_ds == 1
+            and {"syntax_parse_error", "mutable_class_shared_state", "blocking_sleep_in_async_fn"}.issubset(ds_err_kinds)
+            and {
+                "fire_and_forget_async_task",
+                "broad_exception_silent_fallback",
+                "catching_base_exception_no_reraise",
+                "untested_core_module",
+            }.issubset(ds_adv_kinds)
+            and "src/service.py" in untested_files
+            and hub_hit
+            and bound_hit
+            and temporal_hit
+            and cpp_disclosed
+            and no_comment_fp
+        )
+        record(
+            "H25_code_health_cartographer_topology_churn_and_pairing",
+            "script_coverage",
+            ok,
+            (
+                f"hub_hit={hub_hit}, bound_hit={bound_hit}, temporal_hit={temporal_hit}, "
+                f"service_untested={'src/service.py' in untested_files}, cpp_disclosed={cpp_disclosed}"
+            ),
+        )
+
+    # --- S09: `code-health-auditor` <=600 LOC lean budget & repo self-dogfood clean ---
+    ch_md = (CODE_AUDIT_SKILL_DIR / "SKILL.md").read_text(encoding="utf-8") if (CODE_AUDIT_SKILL_DIR / "SKILL.md").is_file() else ""
+    ch_rubric = CODE_AUDIT_SKILL_DIR / "references" / "audit-rubric-and-report.md"
+    scanner_loc = len(CODE_HEALTH_SCAN_SCRIPT.read_text(encoding="utf-8").splitlines()) if CODE_HEALTH_SCAN_SCRIPT.is_file() else 9999
+    rc_chs, out_chs = run_py(CODE_HEALTH_SCAN_SCRIPT, "--root", str(REPO_ROOT), "--json")
+    d_chs = json.loads(out_chs) if rc_chs == 0 else {}
+    chs_summ = d_chs.get("summary", {})
+    s09_ok = (
+        CODE_HEALTH_SCAN_SCRIPT.is_file()
+        and scanner_loc <= 600
+        and ch_rubric.is_file()
+        and all(kw in ch_md for kw in ("Architecture", "Reliability", "Track B", "Anti-Complacency", "P0", "P1", "P2"))
+        and rc_chs == 0
+        and chs_summ.get("hard_errors") == 0
+        and chs_summ.get("advisories") == 0
+    )
+    record(
+        "S09_code_health_auditor_skill_and_self_dogfood",
+        "static_quality",
+        s09_ok,
+        f"scanner_loc={scanner_loc} (<=600), rubric={ch_rubric.is_file()}, self_errors={chs_summ.get('hard_errors')}, self_advisories={chs_summ.get('advisories')}",
+    )
+
+    # --- S10: Portable `~/.agents/skills/` distribution parity & host deployment isolation ---
+    rc_pb, out_pb = run_py(BUILD_PORTABLE_SCRIPT, "--check")
+    expected_portable_skills = {
+        "repo-bootstrap-and-design",
+        "code-health-auditor",
+        "doc-truth-reconciler",
+        "agent-data-and-bench-guard",
+    }
+    actual_portable_skills = (
+        {d.name for d in PORTABLE_SKILLS_DIR.iterdir() if d.is_dir() and (d / "SKILL.md").is_file()}
+        if PORTABLE_SKILLS_DIR.is_dir()
+        else set()
+    )
+    portable_paths_clean = all(
+        ("~/.agents/skills/" in (PORTABLE_SKILLS_DIR / s / "SKILL.md").read_text(encoding="utf-8"))
+        and ("~/.gemini/config/plugins/" not in (PORTABLE_SKILLS_DIR / s / "SKILL.md").read_text(encoding="utf-8"))
+        for s in actual_portable_skills
+    )
+    sync_sh_txt = (REPO_ROOT / "scripts" / "sync-global.sh").read_text(encoding="utf-8")
+    sync_sh_non_comment = "\n".join(ln for ln in sync_sh_txt.splitlines() if not ln.lstrip().startswith("#"))
+    host_isolated = ("agy-project-pilot" in sync_sh_non_comment) and ("agy-agent-guard" in sync_sh_non_comment) and (".agents/skills" not in sync_sh_non_comment)
+    s10_ok = rc_pb == 0 and actual_portable_skills == expected_portable_skills and portable_paths_clean and host_isolated
+    record(
+        "S10_portable_agent_skills_parity_and_isolation",
+        "static_quality",
+        s10_ok,
+        f"parity_rc={rc_pb}, skills={sorted(actual_portable_skills)}, portable_paths={portable_paths_clean}, sync_isolated={host_isolated}",
+    )
 
     # --- S07: Self-dogfooding gate on `antigravity-design` repository itself ---
     rc_self, out_self = run_py(DOC_SCAN_SCRIPT, "--root", str(REPO_ROOT), "--json")
