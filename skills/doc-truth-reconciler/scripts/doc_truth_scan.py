@@ -347,6 +347,12 @@ PLACEHOLDER_SYMBOL_STEMS = {
     "SomeClass",
     "ExampleClass",
     "FooBar",
+    "TODO",
+    "FIXME",
+    "NOTE",
+    "HACK",
+    "WARN",
+    "XXX",
 }
 
 
@@ -1103,9 +1109,10 @@ def check_git_staleness_and_blame_skew(
 
     latest_code_rank = max(code_ranks) if code_ranks else -1
     is_frozen_snapshot = bool(re.search(r"(?:^|/)v\d+\.\d+\.\d+[-_.]|/archive/", doc_rel, re.IGNORECASE))
+    is_changelog_file = Path(doc_rel).stem.lower() in {"changelog", "changes", "history", "releases"}
 
     # 1. Advisory: L3 evaluation/roadmap commit-lag staleness against code commits
-    if layer == "L3_eval_roadmap" and latest_code_rank >= 0 and not is_frozen_snapshot:
+    if layer == "L3_eval_roadmap" and latest_code_rank >= 0 and not is_frozen_snapshot and not is_changelog_file:
         if not any(s.external_exempt for s in sections[:2]):
             rc_dirty, dirty_out = run_git(root, "status", "--porcelain", "--", doc_rel)
             is_working_tree_modified = rc_dirty == 0 and bool(dirty_out.strip())
@@ -1137,7 +1144,7 @@ def check_git_staleness_and_blame_skew(
 
     # 2. Advisory: True Append-Only Syndrome (tail milestone/changelog updated while ZERO body sections updated)
     real_secs = [s for s in sections if s.level >= 2 and s.title not in {"(Document Root)", "(Preamble)"}]
-    if len(real_secs) < 2 or layer not in {"L1_rules", "L2_design", "L3_eval_roadmap"} or is_frozen_snapshot:
+    if len(real_secs) < 2 or layer not in {"L1_rules", "L2_design", "L3_eval_roadmap"} or is_frozen_snapshot or is_changelog_file:
         return findings
 
     rc_blame, blame_out = run_git(root, "blame", "--line-porcelain", "--", doc_rel)

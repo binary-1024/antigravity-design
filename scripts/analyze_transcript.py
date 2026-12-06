@@ -65,18 +65,14 @@ def parse_arg_val(raw: Any) -> Any:
         return raw
 
 
+INSTALLED_SKILL_PATH_RE = re.compile(
+    r"^(?:~|/Users/[^/]+|/home/[^/]+|[A-Za-z]:/Users/[^/]+)/(?:\.gemini/|\.agents/skills/|\.claude/skills/).+/SKILL\.md$"
+)
+
+
 def _is_installed_skill_path(fpath: str) -> bool:
     norm = fpath.replace("\\", "/")
-    if not norm.endswith("/SKILL.md"):
-        return False
-    return any(
-        seg in norm
-        for seg in (
-            "/.gemini/",
-            "/.agents/skills/",
-            "/.claude/skills/",
-        )
-    )
+    return bool(INSTALLED_SKILL_PATH_RE.match(norm))
 
 
 def resolve_transcript(target: str, brain_dir: Path) -> Path:

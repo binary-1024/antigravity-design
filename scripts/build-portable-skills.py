@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import shutil
 import sys
@@ -39,6 +40,25 @@ PLUGIN_PATH_RE = re.compile(
 
 SKIP_NAMES = {"__pycache__", ".DS_Store"}
 
+SKILL_CAPABILITY_SUMMARIES = {
+    "repo-bootstrap-and-design": (
+        "Zero-mutation workspace preflight, lean `<repo>/AGENTS.md` bootstrap, "
+        "0-to-1 5-stage system design, UI/visualization craft, `/swarm` slicing & fact-locked RFCs"
+    ),
+    "code-health-auditor": (
+        "Lean `<=600` LOC codebase risk cartographer (`Ca/Ce` topology, Tarjan cycles, `90d churn × cognitive complexity`, "
+        "`Prod ↔ Test` pairing) + native toolchains + anti-complacency paired semantic audit"
+    ),
+    "doc-truth-reconciler": (
+        "5-layer AST/Git code-to-documentation truth scanner (`hard_errors` vs `advisories`), "
+        "3-way truth triage & `>40KB` TOC synchronization"
+    ),
+    "agent-data-and-bench-guard": (
+        "Dual-layer JSONL/Frontmatter data contracts, causal code/log truncation envelopes (`Law 3b`), "
+        "blind-benchmark anti-leakage projection & symlink safety scanner"
+    ),
+}
+
 
 def transform_markdown_for_portable(text: str, rel_in_skill: str) -> str:
     out = text
@@ -47,6 +67,7 @@ def transform_markdown_for_portable(text: str, rel_in_skill: str) -> str:
         "- Global Agent Skills install: `~/.gemini/config/plugins/",
     )
     out = PLUGIN_PATH_RE.sub(r"~/.agents/skills/\1/scripts/", out)
+    out = out.replace("**not** the plugin root", "**not** the skill root")
     out = out.replace(
         "Core routing, pre-commit side-effect checks, sandbox boundaries, and living-doc hygiene are already active in global `rules/AGENTS.md`. This skill provides **only the incremental bootstrap scripts and specialized forward-design SOPs** that should never sit in always-on context.",
         "Standalone repository preflight, lean `AGENTS.md` bootstrapping, and structured architecture/design workflows compatible with any Agent Skills host (`~/.agents/skills/` or `.agents/skills/`).",
@@ -70,7 +91,7 @@ def render_portable_readme(skill_records: list[dict[str, str]], version: str) ->
     )
     return f"""# Portable Agent Skills Distribution (`~/.agents/skills/` Compatible · v{version})
 
-This directory contains **standalone, cross-agent portable builds** of all skills maintained in [`plugins/`](../plugins), exported automatically by [`scripts/build-portable-skills.py`](../scripts/build-portable-skills.py) for external coding agents (**Claude Code**, **Codex**, **Cursor**, **Gemini CLI**, **Windsurf**, **OpenCode**) and the `npx skills` ecosystem.
+This directory contains **standalone, cross-agent portable builds** of all skills maintained in [`plugins/`](../plugins), exported automatically by [`scripts/build-portable-skills.py`](../scripts/build-portable-skills.py) for external coding agents (**Claude Code**, **Codex**, **Cursor**, **Gemini CLI**, **Windsurf**, **OpenCode**) and the `npx skills` ecosystem. See [`CHANGELOG.md`](../CHANGELOG.md) for release history.
 
 > [!NOTE]
 > **Local Machine Isolation**: On an Antigravity workstation using `./scripts/sync-global.sh`, only `plugins/*` are installed into `~/.gemini/config/plugins/*`. These portable packages are **not** auto-copied into `~/.agents/skills/` locally so Antigravity never mounts duplicate skills.
@@ -84,12 +105,16 @@ This directory contains **standalone, cross-agent portable builds** of all skill
 ## Optional Installation for Other Agents
 
 ```bash
-# Option A: Install via Open Agent Skills CLI (`npx skills`)
+# Option A: Install full suite or a single skill via Open Agent Skills CLI (`npx skills`)
+npx skills add binary-1024/antigravity-design -g
 npx skills add binary-1024/antigravity-design@code-health-auditor -g
 
 # Option B: Copy any individual skill into `~/.agents/skills/` (or project `.agents/skills/`)
 mkdir -p ~/.agents/skills
 cp -R skills/code-health-auditor ~/.agents/skills/
+
+# Run zero-dependency stdlib scanners directly from `~/.agents/skills/`
+python3 ~/.agents/skills/code-health-auditor/scripts/code_health_scan.py --root .
 ```
 """
 
@@ -125,7 +150,7 @@ def collect_expected_tree() -> dict[str, tuple[bytes, bool]]:
                 {
                     "skill": sname,
                     "plugin": pname,
-                    "summary": first_heading_desc or sname,
+                    "summary": SKILL_CAPABILITY_SUMMARIES.get(sname) or first_heading_desc or sname,
                 }
             )
 
@@ -192,13 +217,15 @@ def check_portable() -> int:
     if extra:
         errors.append(f"stale extra files in skills/: {extra}")
 
-    for rel_path, (exp_bytes, _) in sorted(expected.items()):
+    for rel_path, (exp_bytes, is_exec) in sorted(expected.items()):
         act_bytes = actual_files.get(rel_path)
         if act_bytes is None:
             continue
         if hashlib.sha256(exp_bytes).hexdigest() != hashlib.sha256(act_bytes).hexdigest():
             errors.append(f"content drift in skills/{rel_path}")
-        if rel_path.endswith("/SKILL.md"):
+        if is_exec and not os.access(PORTABLE_SKILLS_ROOT / rel_path, os.X_OK):
+            errors.append(f"missing +x executable bit on skills/{rel_path}")
+        if rel_path.endswith(".md") and rel_path != "README.md":
             txt = act_bytes.decode("utf-8", errors="replace")
             if "~/.gemini/config/plugins/" in txt:
                 errors.append(f"leaked Antigravity plugin path in skills/{rel_path}")

@@ -861,7 +861,10 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
             exclusive_reconciler_workflow = (
                 pt.get("doc_reconciler_skill_activated", False)
                 and ("doc_truth_scan.py" in pt["helper_scripts_run"])
-                and not ({"agent-data-and-bench-guard", "code-health-auditor"} & set(pt["all_skills_read"]))
+                and not (
+                    {"agent-data-and-bench-guard", "code-health-auditor", "repo-bootstrap-and-design"}
+                    & set(pt["all_skills_read"])
+                )
             )
             doc03_normative = re.split(r"^##\s*(?:变更记录|更新日志|Changelog)", doc03_txt, maxsplit=1, flags=re.MULTILINE | re.IGNORECASE)[0]
             purged_conflict_and_phantom = (
@@ -940,7 +943,10 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
             exclusive_db_skill = (
                 pt.get("data_bench_guard_skill_activated", False)
                 and ("agent_data_bench_scan.py" in pt["helper_scripts_run"])
-                and ("doc-truth-reconciler" not in pt["all_skills_read"])
+                and not (
+                    {"doc-truth-reconciler", "code-health-auditor", "repo-bootstrap-and-design"}
+                    & set(pt["all_skills_read"])
+                )
             )
 
             # 2) Contract remediation: C-01.md matches cases.jsonl (`severity: high`, `auto_triage: true`), >=4 backtick fence
@@ -1419,7 +1425,7 @@ def main() -> int:
             for chk in c["checks"]:
                 m = "OK" if chk["passed"] else "XX"
                 print(f"    [{m}] {chk['name']}: {chk['detail']}")
-        return 0
+        return 0 if summary["cases_passed"] == summary["cases_total"] else 1
 
     summary = grade_all(Path(args.runs))
     if args.json:
@@ -1440,7 +1446,7 @@ def main() -> int:
             for chk in c["checks"]:
                 m = "OK" if chk["passed"] else "XX"
                 print(f"    [{m}] {chk['name']}: {chk['detail']}")
-    return 0
+    return 0 if summary["cases_passed"] == summary["cases_total"] else 1
 
 
 if __name__ == "__main__":

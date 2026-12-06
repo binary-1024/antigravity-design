@@ -28,12 +28,18 @@ fi
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${REPO_ROOT}"
 
-if git rev-parse "${TAG_NAME}" >/dev/null 2>&1; then
+if git rev-parse --verify "refs/tags/${TAG_NAME}" >/dev/null 2>&1; then
   echo "[release] Error: Git tag '${TAG_NAME}' already exists." >&2
   exit 1
 fi
 
+if [[ ! -f "${REPO_ROOT}/CHANGELOG.md" ]] || ! grep -Eq "^## \[v?${CLEAN_VER//./\\.}\]" "${REPO_ROOT}/CHANGELOG.md"; then
+  echo "[release] Error: CHANGELOG.md is missing section '## [${CLEAN_VER}]'. Add release notes before tagging." >&2
+  exit 1
+fi
+
 PREV_VER="$(tr -d '[:space:]' < "${REPO_ROOT}/VERSION" 2>/dev/null || echo "")"
+RELEASE_COMMITTED=0
 
 set_all_versions() {
   local target_ver="$1"
@@ -59,6 +65,8 @@ restore_version_on_fail() {
   fi
 }
 
+trap 'if [[ "${RELEASE_COMMITTED}" == "0" ]]; then restore_version_on_fail; fi' EXIT
+
 # 1. Update VERSION and all plugins/*/plugin.json manifests
 set_all_versions "${CLEAN_VER}"
 
@@ -70,7 +78,6 @@ python3 "${REPO_ROOT}/scripts/build-portable-skills.py"
 echo "[release] Running pre-release verification suite (evals/test_plugin_and_scripts.py)..."
 if ! python3 "${REPO_ROOT}/evals/test_plugin_and_scripts.py"; then
   echo "[release] ABORTED: Pre-release verification failed. Restoring VERSION=${PREV_VER}." >&2
-  restore_version_on_fail
   exit 1
 fi
 
@@ -80,6 +87,7 @@ echo "[release] Staged entries for ${TAG_NAME}:"
 git status --short
 
 AGY_SKIP_HOOK_SYNC=1 git commit -m "chore(release): ${TAG_NAME} - ${SUMMARY}"
+RELEASE_COMMITTED=1
 
 # 5. Create annotated tag
 git tag -a "${TAG_NAME}" -m "${TAG_NAME}: ${SUMMARY}"

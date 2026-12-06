@@ -24,7 +24,7 @@ Standalone repository preflight, lean `AGENTS.md` bootstrapping, and structured 
 
 Run these zero-dependency scripts **ONLY** when explicitly bootstrapping a repository (`AGENTS.md`, `docs/design/`, or `docs/spec-<topic>/`) or checking unfamiliar build/runtime readiness before approved multi-file implementation — **never** during initial requirement clarification or single-file spec drafting.
 
-> **Exact Script Paths** (`.../skills/repo-bootstrap-and-design/scripts/`, **not** the plugin root):
+> **Exact Script Paths** (`.../skills/repo-bootstrap-and-design/scripts/`, **not** the skill root):
 > - Global Agent Skills install: `~/.agents/skills/repo-bootstrap-and-design/scripts/`
 > - Workspace override (if present): `.agents/skills/repo-bootstrap-and-design/scripts/`
 

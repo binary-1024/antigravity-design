@@ -36,9 +36,9 @@ Run [code_health_scan.py](./scripts/code_health_scan.py) **before** browsing fil
 # 1. Map topology (Ca/Ce/cycles), 90d churn x cognitive complexity, hard guards & paired deep-read queue:
 python3 ~/.agents/skills/code-health-auditor/scripts/code_health_scan.py --root .
 
-# 2. Machine-readable JSON output or strict CI gate (hard_errors only):
+# 2. Machine-readable JSON, custom exclusions, or strict CI gate (exit 0=clean, 1=hard_errors, 2=advisories, 3=permission_error):
 python3 ~/.agents/skills/code-health-auditor/scripts/code_health_scan.py --root . --json
-python3 ~/.agents/skills/code-health-auditor/scripts/code_health_scan.py --root . --errors-only
+python3 ~/.agents/skills/code-health-auditor/scripts/code_health_scan.py --root . --exclude-dirs "generated,proto" --errors-only
 ```
 
 - **Reuse Native Toolchains (`Toolchains:` line)**: When `code_health_scan.py` detects installed native tools (`ruff check --select E9,F,B .`, `tsc --noEmit`, `go vet ./...`, `cargo check`, `pytest` / `unittest`), run the fast check/test baseline once in sandbox instead of guessing compiler/type rules by eye.
@@ -55,8 +55,8 @@ python3 ~/.agents/skills/code-health-auditor/scripts/code_health_scan.py --root 
 
 - **Track A · Verify Flagged `hard_errors` & `advisories` (`Architecture` / `Reliability` / `Testing`)**:
   - Read `file:line` slices around flagged defects to confirm root causes (e.g., extract shared contracts downward to break cycles; narrow `except` clauses and enforce Fail-Closed `False` returns).
-- **Track B · 100% Deep-Read of Core Hubs, Stateful Boundaries & Paired Cards**:
-  Every item in `[Mandatory Deep-Read Queue]` comes from two complementary channels (**`core_hub`**: high `Fan-in` / high-churn domain logic even with `0` system calls; **`stateful_boundary`**: locks, async streams, subprocesses, I/O, auth) and includes `callers -> callees`, `co_changed`, and `paired_tests`. Inspect them **in pairs**:
+- **Track B · 100% Deep-Read of Core Hubs, Churn Hotspots, Stateful Boundaries & Paired Cards**:
+  Every item in `[Mandatory Deep-Read Queue]` comes from complementary channels (**`core_hub` / `churn_hotspot`**: high `Fan-in` domain hubs or high-churn modules even with `0` system calls; **`stateful_boundary`**: locks, async streams, subprocesses, I/O, auth) and includes `callers -> callees`, `co_changed`, and `paired_tests`. Inspect them **in pairs**:
   1. **Cross-Module Contract Alignment (`callers <-> hub <-> callees` & `co_changed`)**: Do callers misinterpret `None` / `[]` / partial results returned on timeout or error as valid "empty business data"? Are retry/idempotency and path/unit assumptions consistent across the boundary?
   2. **Mid-Flight Failure, Cancellation & Concurrency Safety**: If step 2 of a multi-step side effect (network/disk/quota/lock) raises or receives `CancelledError`, are resources/quotas rolled back cleanly? Does `async def` acquire sync `threading.Lock` or perform sync file I/O via helper methods?
   3. **Counterfactual Mutation Audit (`module <-> paired_tests`)**: Open the module alongside its `paired_tests` (if `UNREACHABLE` or `INDIRECT_ONLY`, flag the coverage gap) and ask: *"If a core state mutation or guard condition in this module were deleted or inverted, would an existing `assert` fail? Are malformed inputs and failure rollbacks tested?"*

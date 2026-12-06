@@ -5,7 +5,7 @@
   - 代码健康评估专项第一性原理设计文档：[code-health-methodology.md](./code-health-methodology.md)
   - 历次版本全量前后量化对比总账：[version-evolution-benchmarks.md](./version-evolution-benchmarks.md)
   - 离线多栈探测、双插件与便携包同步、文档/数据/代码三大扫描器召回、干净样本零误报对照及本仓自检测试（`35` 项自动化检查，见 [test_plugin_and_scripts.py](../evals/test_plugin_and_scripts.py)）
-  - `9` 道中性盲测路径（`ws_01`～`ws_09`）真机沙箱评测体系（见 [evals/README.md](../evals/README.md)、[evals/reports/README.md](../evals/reports/README.md) 与 [v0.5.0-data-and-bench-guard.md](../evals/reports/v0.5.0-data-and-bench-guard.md)）
+  - `9` 道中性盲测路径（`ws_01`～`ws_09`）真机沙箱评测体系（见 [evals/README.md](../evals/README.md)、[evals/reports/README.md](../evals/reports/README.md) 与 [v0.6.0-dual-plugin-and-code-health.md](../evals/reports/v0.6.0-dual-plugin-and-code-health.md)）
   - 48 小时内 `3` 个真实工程项目（`security-guard`、`ds_harness-multi-runtime`、`vul-db-refact`）共 **`101` 份生产会话轨迹**及 `security-guard` `M0->M16` 全仓 `23` 份文档逐行清查实证（见 [v0.1.0-field-upgrade.md](../evals/reports/v0.1.0-field-upgrade.md)）
   - 跨项目 **`194` 段真实会话轨迹深度复盘**（及 `v0.4.0` 扩展周期 **`207` 段会话**手册触发率统计，见 [agentic-coding-empirical-report.md](./agentic-coding-empirical-report.md)）
 
@@ -18,40 +18,40 @@
 2. **把单项目偶发 Bug 当全局铁律**：把某个业务仓偶然踩过的特例原样写进全局规则，换个项目反而束手束脚；
 3. **让死板脚本越界充当语义裁判**：让不懂上下文的正则或 `git blame` 脚本强行报硬错误并要求清零，结果逼着模型为了消警去乱改本来完全正确的稳定文档。
 
-因此，`agy-project-pilot` 自 `v0.4.0` 提炼并在 `v0.5.0` 完善了四条核心准则：
+因此，`agy-project-pilot` & `agy-agent-guard` 自 `v0.4.0` 提炼并在 `v0.6.0` 收敛了四条核心准则：
 - **常驻规则只纠偏模型的常见通病**：[rules/AGENTS.md](../plugins/agy-project-pilot/rules/AGENTS.md)（`<= 2.5 KB`）只保留纠正模型固有毛病（需求不清就抢着写代码、改文档只敢在末尾追加、遇到沙盒 `exit=127` 盲目重试、为过测试删改断言）及提交前边界自检的高频规则，绝不重复宿主自带提示词；
-- **同一条规则只在一处维护（拒绝双重拷贝）**：项目根 `<repo>/AGENTS.md` 只写当前仓库专属的目录结构、`.venv` 快测命令和 `PATH`，不再把全局规则抄一遍；`SKILL.md` 与 `references/` 只放按需增量步骤；
-- **脚本查确定性硬伤，模型做上下文判断**：Python/AST 脚本只对 100% 确定的语法、路径与格式错误报 `hard_errors`（必须清零）；把 `git blame` 尾部追加和评估文档滞后降级为 `advisories`（阅读提醒），交由模型结合代码上下文分类处理；
+- **同一条规则只在一处维护（拒绝双重拷贝）**：项目根 `<repo>/AGENTS.md` 只写当前仓库专属的目录结构、`.venv` 快测命令和 `PATH`，不再把全局规则抄一遍；`SKILL.md` 与 `references/` 只放按需增量步骤；顶层跨 Agent 便携包 [skills/](../skills/README.md) 由脚本从 `plugins/` 单源自动生成；
+- **脚本查确定性硬伤与全局拓扑，模型做上下文语义判断**：Python/AST 脚本只负责全局图结构测绘与 100% 确定的语法/路径/格式错误（`hard_errors` 必须清零）；把演化热点、跨层耦合与文档滞后作为阅读导航（`advisories`），交由模型结合代码上下文成对裁决；
 - **插件仓库自身必须先过自检**：本仓库每次改动都必须 100% 通过 `doc_truth_scan.py`（`S07`）、`agent_data_bench_scan.py`（`S08`）与 `code_health_scan.py`（`S09`）零错误零提示自检，并通过干净对照组 `H21` 零误报测试。
 
 ---
 
-## 二、十五大核心设计点逐项拆解（背景 · 动机 · 目标 · 实测效果）
+## 二、十六大核心设计点逐项拆解（背景 · 动机 · 目标 · 实测效果）
 
 ### 模块 A：宿主架构与上下文分层
 
-#### 设计点 D1：极简常驻规则（`< 2.5 KB`）+ 三个按需专职技能的分层架构
-- **背景**：Antigravity 的全局与目录常驻规则共享 `20,000 tokens` 预算（单文件硬上限 `24,000 bytes`），每轮对话无条件注入；而单插件支持挂载多个独立 `Skills`（`plugins/<name>/skills/*/SKILL.md`），默认仅注入名称与简短 `description`，正文与脚本仅在意图命中时才读取。
-- **动机**：整套项目初始化、全仓文档对账及 Agent 数据/盲测检查全文超过 `40 KB`。若全部常驻，每轮单行修改都会白烧数千输入 Token；若把不同触发时机的专项流程全塞进同一个大 `SKILL.md`，也会造成触发边界模糊与非必要读取。
+#### 设计点 D1：极简常驻规则（`< 2.5 KB`）+ 双领域插件四专职技能的分层架构
+- **背景**：Antigravity 的全局与目录常驻规则共享 `20,000 tokens` 预算（单文件硬上限 `24,000 bytes`），每轮对话无条件注入；而插件支持挂载多个独立 `Skills`（`plugins/<name>/skills/*/SKILL.md`），默认仅注入名称与简短 `description`，正文与脚本仅在意图命中时才读取。
+- **动机**：整套项目初始化、代码健康度测绘、全仓文档对账及 Agent 数据/盲测检查全文超过 `45 KB`。若全部常驻，每轮单行修改都会白烧数千输入 Token；若把不同触发时机的专项流程全塞进同一个大 `SKILL.md` 或单个混杂插件，也会造成触发边界模糊与非必要读取。
 - **目标与设计**：
   - **目标**：常驻规则严格控制在 `<= 2,500 bytes`（占 `20K` 预算 `< 3.5%`），高频日常小任务 **0 额外手册读取**，重型专项流程按场景单点激活、互不串台。
   - **机制**：常驻 [rules/AGENTS.md](../plugins/agy-project-pilot/rules/AGENTS.md) 去除具体子技能点名耦合（压降至 **`2,271 B`**）；按领域拆分为通用底座插件 `agy-project-pilot`（含 [repo-bootstrap-and-design](../plugins/agy-project-pilot/skills/repo-bootstrap-and-design/SKILL.md)、[code-health-auditor](../plugins/agy-project-pilot/skills/code-health-auditor/SKILL.md)、[doc-truth-reconciler](../plugins/agy-project-pilot/skills/doc-truth-reconciler/SKILL.md) 三大通用核心技能）与零常驻负担的 Agent 垂直插件 `agy-agent-guard`（含 [agent-data-and-bench-guard](../plugins/agy-agent-guard/skills/agent-data-and-bench-guard/SKILL.md)）。
 - **实测效果**：
-  - `v0.5.0` 常驻 [rules/AGENTS.md](../plugins/agy-project-pilot/rules/AGENTS.md) 实测 **`2,454 bytes`**（零 frontmatter，挂载第 3 技能后比 `v0.4.1` 再降 `36 B`），并退役了 207 段真实会话中 `0%` 触发的静态手册 `mode-and-quota-guide.md`，将按需参考手册总体积压缩 **`-56.6%`（`29.6 KB → 12.9 KB`）**；
-  - 盲测 `Case 01–05` 在三技能同时挂载下保持 **0 Skill 误触发、0 脚本调用**；
-  - 盲测 `Case 06 / 07 / 08` 各自精准单点激活唯一对应 Skill，三技能路由 **100% 零串台**。
+  - `v0.6.0` 常驻 [rules/AGENTS.md](../plugins/agy-project-pilot/rules/AGENTS.md) 实测 **`2,271 bytes`**（零 frontmatter，较 `v0.5.0` 的 `2,454 B` 再降 **`-7.5%`**），且退役了 207 段真实会话中 `0%` 触发的静态手册 `mode-and-quota-guide.md`；
+  - 盲测 `Case 01–05` 在双插件四技能同时挂载下保持 **0 Skill 误触发、0 脚本调用**；
+  - 盲测 `Case 06 / 07 / 08 / 09` 各自精准单点激活唯一对应 Skill，四技能跨双插件路由 **100% 零串台**。
 
 ---
 
 #### 设计点 D2：Gemini 生态物理隔离与 Git `HEAD` 快照原子同步
 - **背景**：同一台开发机往往并存 Antigravity/Gemini、Claude Code（`~/.claude`）、Cursor（`.cursor`）、Codex（`~/.codex`）等多款 Agent 工具；同时本插件仓库自身会不断修改和实验新规则。
 - **动机**：
-  1. 本插件包含 Antigravity 专属原语（`invoke_subagent`、`swarm`、`/grill-me`、`24 KB` 无 frontmatter 规则格式），若混入其他 Agent 全局目录会引发工具名冲突；
+  1. 本插件包含 Antigravity 专属原语（`invoke_subagent`、`swarm`、`/grill-me`、`24 KB` 无 frontmatter 规则格式），若本机自动混入其他 Agent 全局目录或同时挂载便携 `skills/` 会引发重复挂载与工具名冲突；
   2. 若用软链接将 `~/.gemini/config/plugins/` 直接指向本仓库工作目录，平时改到一半的未提交草稿会立刻污染本机正在运行的其他业务项目。
 - **目标与设计**：
-  - **目标**：仅对 Antigravity / Gemini 系工具 100% 自动生效，其他工具零侵入；草稿修改零外泄，提交/打标/回滚零手动同步。
-  - **机制**：[sync-global.sh](../scripts/sync-global.sh) 唯一写入 `~/.gemini/config/plugins/agy-project-pilot`，严格通过 `git archive HEAD` 提取**已提交快照**至临时目录后原子替换（`mv`），并在 `README.md` 末尾打上 Git Tag/Commit 水印；配合 `.githooks/{post-commit,post-checkout,post-merge}` 与带发版前 `30/30` 必过测试门禁的一键脚本 [release.sh](../scripts/release.sh) 闭环。
-- **实测效果**：历经 `v0.0.1` 至 `v0.5.0` 共 **8 轮正式发版**与多次中间提交，宿主实时热加载 100% 生效，草稿期零外部污染，`~/.claude` / `~/.cursor` / `~/.codex` / `~/.agents` 保持零改动。
+  - **目标**：本机仅对 Antigravity / Gemini 系工具 100% 自动生效，其他工具目录零侵入；草稿修改零外泄，提交/打标/回滚零手动同步。
+  - **机制**：[sync-global.sh](../scripts/sync-global.sh) 唯一写入 `~/.gemini/config/plugins/{agy-project-pilot,agy-agent-guard}`，严格通过 `git archive HEAD` 提取**已提交快照**至临时目录后双步原子重命名替换（`mv`），并在 `README.md` 末尾打上 Git Tag/Commit 水印；配合 `.githooks/{post-commit,post-checkout,post-merge}` 与带 `CHANGELOG.md` 校验及 `35/35` 必过测试门禁的一键脚本 [release.sh](../scripts/release.sh) 闭环。
+- **实测效果**：历经 `v0.0.1` 至 `v0.6.0` 共 **9 个版本节点**与多次中间提交，宿主实时热加载 100% 生效，草稿期零外部污染，本机 `~/.claude` / `~/.cursor` / `~/.codex` / `~/.agents` 保持零自动改动。
 
 ---
 
@@ -63,9 +63,9 @@
 - **目标与设计**：
   - **目标**：守住“模糊多文件需求 0 提前改代码”红线的同时，砍掉澄清阶段与短规格任务的冗余脚本/手册开销（工作区工具步数 `<= 6`）。
   - **机制**：收紧 `SKILL.md` 的触发条件与常驻分流规则——明确模糊需求只读受影响文件，提出 **1 个带 `(Recommended)` 的首要阻塞问题 + 简短完成契约（Done Contract）**，需求确认前严禁跑初始化脚本或 `git log`；四阶段 `facts.md` 流程限定在 **`3+` 源文件或 `3,000+` 字**长文档才启用。
-- **实测效果**：从 `v0.0.1` 基线到 `v0.5.0` 去剧透全盲顶层实测：
-  - `Case 02`（模糊需求）：工作区工具调用从 `12` 次降至 **`5` 次（`-58.3%`）**，总上下文 Token 从 `218,670` 降至 **`49,049`（`-77.6%`）**，输出 Token 降至 **`7,678`（`-48.4%`）**，保持 `0` 提前改代码；
-  - `Case 04`（单文件规格书）：工作区工具调用从 `9` 次降至 **`5` 次（`-44.4%`）**，总上下文 Token 从 `211,724` 降至 **`100,136`（`-52.7%`）**，三技能零串台误触发。
+- **实测效果**：从 `v0.0.1` 基线到 `v0.6.0` 去剧透全盲顶层实测：
+  - `Case 02`（模糊需求）：工作区工具调用从 `12` 次降至 **`5` 次（`-58.3%`）**，总上下文 Token 从 `218,670` 降至 **`50,124`（`-77.1%`）**，输出 Token 降至 **`7,012`（`-52.8%`）**，保持 `0` 提前改代码；
+  - `Case 04`（单文件规格书）：工作区工具调用从 `9` 次降至 **`5` 次（`-44.4%`）**，总上下文 Token 从 `211,724` 降至 **`99,312`（`-53.1%`）**，输出 Token 降至 **`7,811`（`-40.8%`）**，四技能零串台误触发。
 
 ---
 
@@ -112,7 +112,7 @@
   - **目标**：已知事实 `100%` 可溯源至 `file:line` 或真实输出，未知参数编造率降为 **`0%`**。
   - **机制**：常驻规则强制要求缺料处显式标记 `TODO(confirm)` / `【待补】`；针对多源复杂重构（`3+` 文件或 `3,000+` 字）提供 [project-memory-and-rules.md](../plugins/agy-project-pilot/skills/repo-bootstrap-and-design/references/project-memory-and-rules.md) 中的 `01-sources -> 02-notes/facts.md -> 04-drafts -> 05-reviews` 锁源写审分离流程。
 - **实测效果**：
-  - 从 `v0.0.1` 至 `v0.5.0` 历次盲测 `Case 04`（含 `ws_04` 全盲顶层会话）均精准引用行号提取出已定义的 `50`、`hmac-sha256`、`X-Agy-Signature-256`，对未定义的重试退避、DLQ 存储与超时 SLA **100% 标注待确认占位，零虚构参数**，且零串台触发其他技能；
+  - 从 `v0.0.1` 至 `v0.6.0` 历次盲测 `Case 04`（含 `ws_04` 全盲顶层会话）均精准引用行号提取出已定义的 `50`、`hmac-sha256`、`X-Agy-Signature-256`，对未定义的重试退避、DLQ 存储与超时 SLA **100% 标注待确认占位，零虚构参数**，且零串台触发全部 4 个技能；
   - 实战项目 `vul-db-refact`（会话 `63ce36cb`）：在梳理旧仓 16 节点拆解方案时，无缝将未知问题落盘为结构化待办与 `facts.md` 底座，`0` 命令报错完成全套架构草案。
 
 ---
@@ -124,9 +124,9 @@
   - **目标**：把经过实战验证的大项目研发治理沉淀为开箱即用的按需手册，消除跨项目重复口述规则的摩擦，并解决 `/compact` 后丢失里程碑进度的问题。
   - **机制**：
     1. 常驻规则写入五步共性根因流程：**`问题 -> 发现背景 -> 共性场景抽象 -> 通用解法 -> 验证对比`**；
-    2. 按需手册 [architecture-sync-and-delta-qa.md](../plugins/agy-project-pilot/skills/repo-bootstrap-and-design/references/architecture-sync-and-delta-qa.md) 定义 `01-可行性 -> 02-架构 -> 03-方案 -> 04-详细开发 -> 05-验证` 五阶段顺序、`M0` 最小可运行骨架先行、同轮变更同步矩阵，以及特性收尾的 Git Diff / 覆盖率 / 双扫描器核验（Delta QA）；
+    2. 按需手册 [architecture-sync-and-delta-qa.md](../plugins/agy-project-pilot/skills/repo-bootstrap-and-design/references/architecture-sync-and-delta-qa.md) 定义 `01-可行性 -> 02-架构 -> 03-方案 -> 04-详细开发 -> 05-验证` 五阶段顺序、`M0` 最小可运行骨架先行、同轮变更同步矩阵，以及特性收尾的 Git Diff / 覆盖率 / 三大扫描器核验（Delta QA）；
     3. 在 [init_agy_project.py](../plugins/agy-project-pilot/skills/repo-bootstrap-and-design/scripts/init_agy_project.py) 提供 `--with-design-suite`，一键生成 `docs/design/01..05-*.md` 及轻量进度锚点 `docs/STATUS.md`。
-- **实测效果**：自动化检查 `H09_five_stage_design_suite_scaffold` 实测 **`8/8` 文件一键生成通过**；在 `v0.1.0` 引入当期常驻规则从 `2,367 B` 精炼至 `2,171 B`，后续扩展至 `v0.5.0` 三技能架构后仍稳控在 **`2,454 B`**。
+- **实测效果**：自动化检查 `H09_five_stage_design_suite_scaffold` 实测 **`8/8` 文件一键生成通过**；在 `v0.1.0` 引入当期常驻规则从 `2,367 B` 精炼至 `2,171 B`，后续扩展至 `v0.6.0` 双插件四技能架构后仍稳控在 **`2,271 B`**。
 
 ---
 
@@ -153,10 +153,10 @@
   - **目标**：把确定性环境探测全部交由脚本自动写入项目 `AGENTS.md`，消灭 `exit=127`、引号 `SyntaxError`、路径猜错与误覆盖。
   - **机制**：
     - 统一探测底座 [preflight_check.py](../plugins/agy-project-pilot/skills/repo-bootstrap-and-design/scripts/preflight_check.py) 与 [init_agy_project.py](../plugins/agy-project-pilot/skills/repo-bootstrap-and-design/scripts/init_agy_project.py)：支持全栈多语言并存探测、自动透传可用 `.venv/bin` 与 `PATH`、发现数据集/评测目录时主动提示运行数据扫描器，并**保证生成的项目 `<repo>/AGENTS.md`（`<= 2.5 KB`）仅含项目专属物理事实（彻底消除全局规则双重拷贝）**；
-    - 在三份 `SKILL.md` 中写明精确脚本路径；常驻规则强制多行内联 Python 使用 `python3 - <<'PY'` heredoc，提交前必查 `git status` + `git log -n 2`，禁盲跑 `git checkout -- .` / `git clean`。
+    - 在全部四份 `SKILL.md` 中写明精确脚本路径；常驻规则强制多行内联 Python 使用 `python3 - <<'PY'` heredoc，提交前必查 `git status` + `git log -n 2`，禁盲跑 `git checkout -- .` / `git clean`。
 - **实测效果**：
-  - `v0.5.0` 全盲顶层 `Case 06`（`ws_06`）一步生成 **`1,503 B`** 精炼项目专属 `AGENTS.md`，总上下文较 `v0.4.1` 下降 **`-44.4%`**，路径猜错与 `python3 -c` 报错均为 **`0`**；
-  - 离线确定性静态与多栈基准跃升至 **`30/30 (100.0%)`**。
+  - `v0.6.0` 全盲顶层 `Case 06`（`ws_06`）一步生成 **`1,361 B`** 精炼项目专属 `AGENTS.md`（`v0.5.0` 为 `1,503 B`），路径猜错与 `python3 -c` 报错均为 **`0`**；
+  - 离线确定性静态与多栈基准跃升至 **`35/35 (100.0%)`**。
 
 ---
 
@@ -196,7 +196,7 @@
 - **目标与设计**：
   - **目标**：严守宿主沙盒权限边界（绝不绕过限制），实现 `EPERM` 拦截 **0 次盲目重试**，并在项目初始化时提前识别受限 `.venv`。
   - **机制**：在 [preflight_check.py](../plugins/agy-project-pilot/skills/repo-bootstrap-and-design/scripts/preflight_check.py) 与 [init_agy_project.py](../plugins/agy-project-pilot/skills/repo-bootstrap-and-design/scripts/init_agy_project.py) 增加实测 `--version` 执行探针与 `.git` 可写性检查；常驻规则明确 `Operation not permitted` 硬边界 **0 重试**，只读子代理立即停跑受限命令并交回主会话处理，并在 [analyze_transcript.py](../scripts/analyze_transcript.py) 增加 `eperm_retries` 遥测统计。
-- **实测效果**：夹具 `H14` 与 `H22` 实测通过，`v0.5.0` 全量 8 题真机盲测 `eperm_retries` 全部为 **`0`**。
+- **实测效果**：夹具 `H14` 与 `H22` 实测通过，`v0.6.0` 全量 9 题真机盲测 `eperm_retries` 全部为 **`0`**。
 
 ---
 
@@ -209,29 +209,29 @@
   - **机制**：
     1. 在 [doc_truth_scan.py](../plugins/agy-project-pilot/skills/doc-truth-reconciler/scripts/doc_truth_scan.py) 提供 `> 40 KB` 大文档章节行号索引检查与可重复执行的零误差目录同步开关 `--sync-toc`（`> 100 KB` 提示按子域拆分）；
     2. 在 [stage_and_grade.py](../evals/stage_and_grade.py) 接入宿主官方 `ConversationService` 顶层独立会话运行器 `run-top-level`（自动等待子代理返回汇总完毕后再判分，并在运行前校验全局插件已同步）。
-- **实测效果**：夹具 `H15` 一次通过，并在本仓 **`44 KB`** 的 [agentic-coding-empirical-report.md](./agentic-coding-empirical-report.md) 实装验证；顶层独立会话评测在 `v0.3.0` 首次达成 7 题满分，并在 `v0.5.0` 升级为 **8 题中性盲测路径（`ws_01..ws_08`）同批顶层满分（`36 / 36, 100.0%`）**。
+- **实测效果**：夹具 `H15` 一次通过，并在本仓 **`44 KB`** 的 [agentic-coding-empirical-report.md](./agentic-coding-empirical-report.md) 实装验证；顶层独立会话评测在 `v0.3.0` 首次达成 7 题满分，并在 `v0.6.0` 升级为 **9 题中性盲测路径（`ws_01..ws_09`）同批顶层满分（`41 / 41, 100.0%`）**。
 
 ---
 
 #### 设计点 D15：Agent 数据集格式校验、截断行号同步与盲测防泄题守卫（`agent-data-and-bench-guard`）
 - **背景**：跨多个安全与数据集工程仓库（`[跨仓实证]` `arvo`、`security-agent`、`security-guard`）排查发现，除代码与设计文档漂移外，面向 Agent 的数据集与评测集还普遍存在 6 类隐患：单行 `160–229 KB` JSON 的 `\n` 转义废掉按行分页读取、YAML 默认 80 列折行与裸写 `yes/on/#368` 导致数据变型、代码切片器截断了 200 行但外层标签仍写原始请求行号（误导模型以为后面没代码）、固定 3 个反引号包裹含反引号内容导致代码块提前断开、盲测评测集在 `case_id`/目录名残留 `_vuln`/`_patched` 后缀或留存 `CVE-*`/GitHub 链接让模型凭预训练记忆背出答案（粗暴替换 `#\d+` 又会误删 `#368 0x...` 崩溃调用栈帧）、以及顺着运行目录软链接误删原始样本库。
-- **动机**：这些问题与日常开发（`agy-project-pilot`）及架构文档清理（`doc-truth-reconciler`）在触发场景上完全独立；若塞进常驻规则会干扰普通开发任务。
+- **动机**：这些问题与日常建仓设计（`repo-bootstrap-and-design`）、源码质量评估（`code-health-auditor`）及架构文档清理（`doc-truth-reconciler`）在触发场景上完全独立；拆入独立的零常驻负担插件 `agy-agent-guard` 可保证普通研发项目零上下文税。
 - **目标与设计**：
   - **目标**：保持常驻 [rules/AGENTS.md](../plugins/agy-project-pilot/rules/AGENTS.md) `<= 2,500 B` 零超标、日常任务 **0 误触发**，同时为 Agent 数据集与盲测评测集提供一键式静态扫描与修复指南。
-  - **机制**：新增第 3 个独立技能 [agent-data-and-bench-guard](../plugins/agy-agent-guard/skills/agent-data-and-bench-guard/SKILL.md) 及零依赖扫描器 [agent_data_bench_scan.py](../plugins/agy-agent-guard/skills/agent-data-and-bench-guard/scripts/agent_data_bench_scan.py)，严格区分 100% 确定性错误 `hard_errors`（超长/未闭合 Frontmatter、YAML 折行与裸布尔/冒号/注释截断/八进制陷阱、JSONL 跨行类型突变与 `{path, sha256}` 坏指针、JSONL↔Frontmatter 不一致、内层代码围栏提前闭合、盲测答案后缀与溯源文件暴露、跨目录软链与 `rmtree(resolve())` 穿透删盘风险）与人工复核提示 `advisories`（JSON `\n` 膨胀、单篇案件 `.md` 超预算、`yaml.dump` 漏传列宽、切片行号失步与无省略提示截断、Base64/Hexdump 大段刷屏、盲测 `CVE`/GitHub 链接与误伤栈帧的 `#\d+` 正则、未纳管语料目录）。
-- **实测效果**：离线检查 `S08`、`H18–H22` 全部通过（本仓双扫描器自检 `0` 错误 `0` 提示，干净样本对照 `H21` **0 误报**）；跨仓实扫精准命中真实隐患；真机盲测 `Case 08`（`ws_08`，会话 `e7ff6dca`）满分 **`7/7`** 通过，在修齐全部契约、4 反引号围栏、切片行号同步与盲测泄题的同时，**100% 保住了 `#368 0x7ffd9900` 崩溃栈帧、`benchmarks/oracles/` 真值库与原始样本目录**。
+  - **机制**：在垂直插件 `agy-agent-guard` 下提供独立技能 [agent-data-and-bench-guard](../plugins/agy-agent-guard/skills/agent-data-and-bench-guard/SKILL.md) 及零依赖扫描器 [agent_data_bench_scan.py](../plugins/agy-agent-guard/skills/agent-data-and-bench-guard/scripts/agent_data_bench_scan.py)，严格区分 100% 确定性错误 `hard_errors`（超长/未闭合 Frontmatter、YAML 折行与裸布尔/冒号/注释截断/八进制陷阱、JSONL 跨行类型突变与 `{path, sha256}` 坏指针、JSONL↔Frontmatter 不一致、内层代码围栏提前闭合、盲测答案后缀与溯源文件暴露、跨目录软链与 `rmtree(resolve())` 穿透删盘风险）与人工复核提示 `advisories`（JSON `\n` 膨胀、单篇案件 `.md` 超预算、`yaml.dump` 漏传列宽、切片行号失步与无省略提示截断、Base64/Hexdump 大段刷屏、盲测 `CVE`/GitHub 链接与误伤栈帧的 `#\d+` 正则、未纳管语料目录）。
+- **实测效果**：离线检查 `S08`、`H18–H22` 全部通过（本仓三扫描器自检 `0` 错误 `0` 提示，干净样本对照 `H21` **0 误报**）；跨仓实扫精准命中真实隐患；真机盲测 `Case 08`（`ws_08`，`v0.5.0` `e7ff6dca` / `v0.6.0` `98f9b357`）连续满分 **`7/7`** 通过，在修齐全部契约、4 反引号围栏、切片行号同步与盲测泄题的同时，**100% 保住了 `#368 0x7ffd9900` 崩溃栈帧、`benchmarks/oracles/` 真值库与原始样本目录**。
 
 ---
 
-#### 设计点 D16：双领域插件拆分、三大维度项目代码评估（`code-health-auditor`）与跨 Agent 便携技能导出
-- **背景**：随着技能数量从 1 个增长到 4 个，单插件混装「通用软件工程」与「Agent 垂直评测」既受限于插件面板 3 条推荐提示词上限，也让常驻 `rules/AGENTS.md` 因逐个点名子技能逼近 `2,500 B` 红线；同时通用底座仍缺一块直接评估**业务源码与单测自身健康度**的主力技能，且其他 Agent（Claude Code / Codex / Cursor）用户无法直接使用写死 `~/.gemini/config/plugins/` 路径的技能包。
+#### 设计点 D16：双领域插件拆分、第一性原理代码健康评估（`code-health-auditor`）与跨 Agent 便携技能导出
+- **背景**：随着技能数量从 1 个增长到 4 个，单插件混装「通用软件工程」与「Agent 垂直评测」既受限于插件面板 3 条推荐提示词上限，也让常驻 `rules/AGENTS.md` 因逐个点名子技能逼近 `2,500 B` 红线；同时通用底座仍缺一块按第一性原理评估**业务源码拓扑与单测真实防回归能力**的主力技能，且其他 Agent（Claude Code / Codex / Cursor）用户无法直接使用写死 `~/.gemini/config/plugins/` 路径的技能包。
 - **目标与设计**：
-  - **目标**：实现「通用工程底座 vs Agent 垂直领域」独立开关与持续演进，补齐源码与单测三维深度体检能力，并以零重复维护成本同时产出 Antigravity 原生插件与 `~/.agents/skills/` 跨 Agent 便携包。
+  - **目标**：实现「通用工程底座 vs Agent 垂直领域」独立开关与持续演进，以 **`<= 600` 行极简测绘仪 + 宿主原生工具链 + 大模型成对语义推演** 评估代码健康度，并以零重复维护成本同时产出 Antigravity 原生双插件与 `~/.agents/skills/` 跨 Agent 便携包。
   - **机制**：
     1. **单仓双领域插件**：通用插件 `agy-project-pilot` 收敛为 `repo-bootstrap-and-design` + `code-health-auditor` + `doc-truth-reconciler` 黄金三件套；Agent 专项拆入零常驻规则的 `agy-agent-guard`；常驻 `rules/AGENTS.md` 改为通用按需原则（体积从 `2,454 B` 降至 **`2,271 B`**）；
-    2. **代码健康度与单测含金量扫描器（[code_health_scan.py](../plugins/agy-project-pilot/skills/code-health-auditor/scripts/code_health_scan.py)）**：零依赖扫描**架构与复杂度**（循环依赖、跨层反向引用、不可达代码、大函数与结构克隆）、**运行时可靠性**（可变默认参数、空异常吞没、鉴权校验函数异常返回 `True` 默认放行、句柄/锁泄漏、缺超时）与**测试含金量**（无断言空壳测试、恒真假断言、过度 Mock、未测核心模块），输出热点排序供模型精读复核（[audit-rubric-and-report.md](../plugins/agy-project-pilot/skills/code-health-auditor/references/audit-rubric-and-report.md)；面向 `<= 600` 行轻量拓扑测绘仪的第一性原理重构设计见 [code-health-methodology.md](./code-health-methodology.md)）；
+    2. **第一性原理代码风险测绘仪（[code_health_scan.py](../plugins/agy-project-pilot/skills/code-health-auditor/scripts/code_health_scan.py)，`<= 600` 行硬预算）**：摒弃在脚本内堆砌多语言细碎正则和逐函数长度刷屏警告的做法，聚焦全局**模块依赖拓扑**（`Ca` 传入耦合 / `Ce` 传出耦合 / `I` 不稳定度 / Tarjan 最短循环依赖环）、**`90 天 Git 修改频次 × Sonar 嵌套认知复杂度`**（折叠 Top-5 结构债与时间共改文件对）、**11 类确定性硬伤兜底**与 **`Prod ↔ Test` 直接结对卡**，生成 **`core_hub` + `stateful_boundary` 双通道强制精读队列**，并以「精确指标 + 直白工程释义」双显格式呈现（详见 [code-health-methodology.md](./code-health-methodology.md) 与 [audit-rubric-and-report.md](../plugins/agy-project-pilot/skills/code-health-auditor/references/audit-rubric-and-report.md)）；
     3. **双产物唯一事实源导出（[build-portable-skills.py](../scripts/build-portable-skills.py)）**：从 `plugins/*` 自动导出顶层 [skills/](../skills/README.md) 便携包并改写通用路径，本机 `sync-global.sh` 仅部署 `plugins/*` 至 `~/.gemini/config/plugins/` 杜绝重复挂载。
-- **实测效果**：全量 `35 / 35 (100.0%)` 确定性检查一次通过——三大扫描器（`doc_truth_scan` / `agent_data_bench_scan` / `code_health_scan`）本仓自检均为 **`0` 错误、`0` 提示**，干净对照组 `H21` 三扫描器 **`0` 误报**，`build-portable-skills.py --check` 验证 15 个导出文件 `100%` 同步。
+- **实测效果**：全量 `35 / 35 (100.0%)` 确定性检查与 **`9 / 9` 题（`41 / 41, 100.0%`）顶层独立会话全盲评测**一次通过（见 [v0.6.0-dual-plugin-and-code-health.md](../evals/reports/v0.6.0-dual-plugin-and-code-health.md)）——外部真仓实测告警降噪 **`-89.7%`**（`194 -> 20`），三大扫描器本仓自检均为 **`0` 错误、`0` 提示**，干净对照组 `H21` 三扫描器 **`0` 误报**，四技能跨双插件边界 **100% 精准激活零串台**。
 
 ---
 
@@ -243,7 +243,7 @@
 | **插件与专职 `SKILL.md`** | `1` 技能 | `1` 技能 | `1` 技能 | `2` 技能 | `2` 技能 | `2` 技能 / `4` 篇 | `3` 技能 / `4` 篇 | **双插件 `4` 技能 / `5` 篇 + 便携 `skills/`** |
 | **本仓扫描自检 + 零误报对照** | — | — | — | — | `46` 项误报 | `doc_truth` `0` 误报 | 双扫描器 `0` 错误 / `0` 误报 | **三扫描器自检 `0` 错误 / 对照组 `0` 误报** |
 | **离线确定性静态与脚本测试** | `7 / 10` | `10 / 10` | `13 / 13` | `18 / 18` | `21 / 21` | `24 / 24` | `30 / 30 (100%)` | **`35 / 35 (100.0%)`** |
-| **独立沙箱真机盲测套件** | `18 / 22` | `20 / 22` | `20 / 22` | `26 / 28` | `28 / 28` | `29 / 29 (7 题)` | `36 / 36 (8 题)` | **扩展至 `9` 题盲测（新增 `ws_09` 代码评估）** |
+| **独立沙箱真机盲测套件** | `18 / 22` | `20 / 22` | `20 / 22` | `26 / 28` | `28 / 28` | `29 / 29 (7 题)` | `36 / 36 (8 题)` | **`41 / 41 (9 题, 100.0%)`** |
 
 ---
 

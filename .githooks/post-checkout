@@ -4,6 +4,10 @@
 
 set -euo pipefail
 
+if [[ "${AGY_SKIP_HOOK_SYNC:-0}" == "1" ]]; then
+  exit 0
+fi
+
 BRANCH_CHECKOUT="${3:-1}"
 if [[ "${BRANCH_CHECKOUT}" != "1" ]]; then
   exit 0

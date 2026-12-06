@@ -2,13 +2,18 @@
 .DS_Store
 ._*
 
-# Python bytecode & caches
+# Python virtualenvs, bytecode & caches
+.venv/
+venv/
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.mypy_cache/
 .ruff_cache/
 
-# Editor swap files
+# Editor metadata & swap files
+.idea/
+.vscode/
 *.swp
 *.swo
 *~

@@ -1,0 +1,95 @@
+# Changelog (版本发布记录)
+
+本文件遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [语义化版本 (SemVer)](https://semver.org/lang/zh-CN/) 规范，完整记录 `antigravity-design` 从 `v0.0.1` 至各发布节点的架构演进、新增能力、破坏性变更升级指南与全盲评测门禁基线。跨版本指标横向对比总表见 [version-evolution-benchmarks.md](./docs/version-evolution-benchmarks.md)。
+
+---
+
+## [0.6.0] - 2026-12-06
+
+### 破坏性变更与升级指南 (Breaking Changes & Upgrade Guide)
+- **单插件重构为双领域插件（`plugins/agy-project-pilot` + `plugins/agy-agent-guard`）**：
+  - 原仓库根目录单插件清单已迁移至 `plugins/` 双插件结构；原 `agy-project-pilot` 建仓技能重命名为职责更清晰的 [`repo-bootstrap-and-design`](./plugins/agy-project-pilot/skills/repo-bootstrap-and-design/SKILL.md)，Agent 垂直守卫技能 `agent-data-and-bench-guard` 独立至 `0` 常驻字节负担的 [`plugins/agy-agent-guard/`](./plugins/agy-agent-guard/README.md)。
+  - **本机升级命令**：执行 `./scripts/sync-global.sh`（或通过 `./scripts/release.sh` 自动触发）即可将两个插件同步至 `~/.gemini/config/plugins/{agy-project-pilot,agy-agent-guard}`。若旧版曾手工挂载其他路径，清理残留旧软链即可。
+
+### 新增 (Added)
+- **代码健康度与单测含金量审计技能 [`code-health-auditor`](./plugins/agy-project-pilot/skills/code-health-auditor/SKILL.md)**（配套方法论见 [code-health-methodology.md](./docs/code-health-methodology.md)）：
+  - **第一性原理分工架构**：以 **`<= 600` 行零依赖风险测绘仪 [`code_health_scan.py`](./plugins/agy-project-pilot/skills/code-health-auditor/scripts/code_health_scan.py)** 负责全局结构计算（模块依赖扇入 `Ca` / 扇出 `Ce` / 不稳定度 `I`、Tarjan 最短循环依赖环、`90 天 Git 修改频次 × Sonar 嵌套认知复杂度` 演化热点与隐式共改文件对、`Prod ↔ Test` 直接结对卡、以及 `11` 类零误报确定性红线守卫），复用宿主原生工具链（`ruff` / `tsc` / `go vet` / `cargo check` / 测试运行器），并驱动 Agent 按 **`core_hub`（高频核心枢纽）+ `stateful_boundary`（有状态/并发/IO 边界）** 双通道必读队列执行防偷懒成对语义精读。
+  - **精确工程指标 + 直白开发者释义双显规范**：在保留精确指标（`Ca`, `Ce`, `I`, `cog`, `churn`, `INDIRECT_ONLY`）的同时紧跟直白工程含义解释，并在真实外部仓库试跑中将机械告警噪音压降 **`-89.7%`**（`194 -> 20`），精准揪出跨模块契约错位与假阳性单测。
+- **跨 Agent 标准独立便携技能包 [`skills/`](./skills/README.md) 与自动构建门禁 [`build-portable-skills.py`](./scripts/build-portable-skills.py)**：
+  - 以 `plugins/*` 为唯一维护源，一键自动导出兼容 `~/.agents/skills/`、`npx skills add`、Claude Code、Codex、Cursor、Gemini CLI 的 4 个独立技能包，并通过 `S10` 校验字节级一致性、可执行权限与本机部署隔离（本机绝不自动写入 `~/.agents/skills/`，杜绝双份重复挂载）。
+- **第 9 道顶层全盲评测题（`case-09-code-health-audit` / `ws_09`）与 [`v0.6.0` 评测报告](./evals/reports/v0.6.0-dual-plugin-and-code-health.md)**：
+  - 离线确定性门禁扩展至 **`35 / 35 (100%)`**；9 道顶层独立会话全盲评测（`ws_01`～`ws_09`）达成 **`9 / 9` 题、`41 / 41 (100.0%)` 检查项全绿**。
+
+### 修复与加固 (Fixed & Hardened)
+- **发版与评测退出码闭环**：修复 [`evals/test_plugin_and_scripts.py`](./evals/test_plugin_and_scripts.py) 与 [`evals/stage_and_grade.py`](./evals/stage_and_grade.py) 在断言失败时仍返回退出码 `0` 的静默放行隐患；为 [`scripts/release.sh`](./scripts/release.sh) 补齐 `refs/tags/` 精确校验、`CHANGELOG.md` 对应版本章节前置强校验与异常 `EXIT` 自动回滚陷阱；为 [`scripts/sync-global.sh`](./scripts/sync-global.sh) 升级双目录原子重命名替换。
+- **扫描器抗干扰与自检净化**：
+  - `code_health_scan.py`：改为基于 Python AST 标识符与 JS/TS 掩码词法提取有状态边界信号（消除字符串字面量/正则自身的误命中），修正 JS 注释内测试代码的误扫，并将 `Ca=0` 的纯高频脚本拆分为 `churn_hotspot` / `churn+boundary` 通道；
+  - `doc_truth_scan.py`：为 `CHANGELOG.md` 类按版追加档案豁免 `stale_l3_doc` 与 `blame_append_only_skew` 误报，并将 `TODO(confirm)` 等批注词干加入占位符白名单；
+  - `preflight_check.py` & `analyze_transcript.py`：忽略 `_runs` 评测沙箱目录干扰，收紧全局已安装技能路径的用户主目录锚定匹配。
+
+---
+
+## [0.5.0] - 2026-12-05 (`tag: v0.5.0`, commit `9536913`)
+
+### 新增 (Added)
+- **面向 Agent 的数据契约与盲测防泄题技能 `agent-data-and-bench-guard`**：提炼“机器批处理走 JSONL + Agent 按行精读走 `<80` 行 YAML Frontmatter Markdown”双层数据契约、因果优先级切片与行号/省略标记同步（`Law 3b`）、动态反引号围栏（`max(3, k+1)`）、盲测单向投影去答案后缀（保护 `#368 0x7ffd...` 崩溃栈帧）及软链防误删六大工程规范，配套零依赖扫描器 `agent_data_bench_scan.py`。
+- **零误报干净对照组基准（`H21`）与 8 题顶层全盲评测（`ws_01`～`ws_08`）**：离线门禁扩展至 `30 / 30 (100%)`，顶层独立会话全盲评测达成 `8 / 8` 题、`36 / 36 (100%)` 满分（详见 [v0.5.0 评测报告](./evals/reports/v0.5.0-data-and-bench-guard.md)）。
+
+### 优化 (Changed)
+- **常驻规则与子技能列表解耦**：常驻 `rules/AGENTS.md`（`2,271 B`）不再硬编码具体子技能名称，改为通用 `<skills>` 触发门禁路由，保证后续扩展新技能无需膨胀常驻上下文。
+
+---
+
+## [0.4.1] - 2026-12-03 (`tag: v0.4.1`, commit `0edbb6b`)
+
+### 修复与校准 (Fixed)
+- **消除隐藏评测目录工具盲区**：将盲测工作区从隐藏目录 `evals/.runs/` 迁移至显式 `evals/_runs/ws_01..ws_07`（运行台账隔离至 `evals/.run_ledgers/`），消除 `rg` / `find` 默认跳过点目录引发的多余探测步数。
+- **小改动免仪式收口与同批次全量校准**：收紧 1–2 文件常量/配置微调时多余的 `ls` / `git status` / `py_compile` 调用，完成全量 `7 / 7` 题同批次顶层会话 `29 / 29 (100%)` 校准，并建立跨版本量化总账 [version-evolution-benchmarks.md](./docs/version-evolution-benchmarks.md)。
+
+---
+
+## [0.4.0] - 2026-12-03 (`tag: v0.4.0`, commit `9f8b2e6`)
+
+### 优化与重构 (Changed)
+- **第一性原理去重瘦身**：剥离与宿主内置提示词及内置技能（`antigravity-guide`、`agy-customizations`）重叠的冗余说明，常驻 `rules/AGENTS.md` 从 `4,462 B` 压降至 **`2,223 B`（`-50.2%`）**。
+- **消除项目 `AGENTS.md` 双重拷贝**：重构 `init_agy_project.py`，项目级 `<repo>/AGENTS.md` 仅输出本仓目录地图、实测快跑命令与子进程 `PATH`，不再重复抄写全局常驻规则。
+- **扫描器 `hard_errors` 与 `advisories` 分层**：校准 `doc_truth_scan.py` 确定性硬错误与语义阅读提醒边界，杜绝为消告警而制造无意义的凑提交修改（详见 [v0.4.0 评测报告](./evals/reports/v0.4.0-first-principles-audit.md)）。
+
+---
+
+## [0.3.0] - 2026-12-03 (`tag: v0.3.0`, commit `5143b42`)
+
+### 新增 (Added)
+- **基于 194 段跨仓真实会话实证复盘（[agentic-coding-empirical-report.md](./docs/agentic-coding-empirical-report.md)）落地三大防呆机制**：
+  - 提交前次生副作用三查（状态/配额守恒、异常终止分支默认拒绝 `False`、ID/路径映射无碰撞）；
+  - `preflight_check.py` 实测 `.venv` 沙盒 `Operation not permitted`（`EPERM`）状态并建立零盲目包装重试熔断；
+  - `doc_truth_scan.py --sync-toc` 为 `>= 40 KB` 长文档自动维护首屏 `L1-L50` 章节行号导航表。
+- **官方顶层会话盲测运行器**：`evals/stage_and_grade.py` 接入宿主 `ConversationService` HTTP API，消除子代理嵌套评测偏差（详见 [v0.3.0 评测报告](./evals/reports/v0.3.0-field-calibration.md)）。
+
+---
+
+## [0.2.0] - 2026-12-01 (`tag: v0.2.0`, commit `64dd3dc`)
+
+### 新增 (Added)
+- **全仓五层文档账实核对技能 `doc-truth-reconciler` 与扫描器 `doc_truth_scan.py`**：自动交叉核对源码 AST 符号、CLI 参数、文件路径、行号锚点与 Git 提交滞后度，确立“已替代旧方案原地覆写 / 未开发规划标 `[设计预留 / 待实装]` / 疑似漏写代码保留并上报人工拍板”三分裁决法（详见 [v0.2.0 评测报告](./evals/reports/v0.2.0-doc-reconciler.md)）。
+
+---
+
+## [0.1.0] - 2026-11-30 (`tag: v0.1.0`, commit `cbb1d35`)
+
+### 新增 (Added)
+- **101 段生产轨迹经验沉淀**：补齐非登录子进程 `PATH` 缺口自动检测与注入、`0 -> 1` 五阶段系统设计与功能后置偏差复核手册、前端产品级 UI 与高基数图可视化规范、根因共性抽象模板及多会话 Git 安全操作守则（详见 [v0.1.0 评测报告](./evals/reports/v0.1.0-field-upgrade.md)）。
+
+---
+
+## [0.0.2] - 2026-11-28 (`tag: v0.0.2`, commit `ef0ea41`)
+
+### 修复与校准 (Fixed)
+- **定量路由门禁与多栈探测补齐**：明确 `> 6` 文件只读调研分流至 `research` 子代理、需求澄清阶段严禁抢跑初始化脚本，并为 `preflight_check.py` / `init_agy_project.py` 补齐 `pnpm` Monorepo 子包、纯标准库 `unittest` 与 `Makefile` / `Justfile` 目标探测，6 题盲测提升至 `22 / 22 (100%)`（详见 [v0.0.2 评测报告](./evals/reports/v0.0.2-regression.md)）。
+
+---
+
+## [0.0.1] - 2026-11-28 (`tag: v0.0.1`, commit `bf70467`)
+
+### 新增 (Added)
+- **初始基线发布**：建立首版全局工程领航插件、环境探针 `preflight_check.py`、项目初始化脚手架 `init_agy_project.py`、会话遥测分析器 `analyze_transcript.py` 与自动化评测基准套件（详见 [v0.0.1 基线报告](./evals/reports/v0.0.1-baseline.md)）。

@@ -3,5 +3,9 @@
 
 set -euo pipefail
 
+if [[ "${AGY_SKIP_HOOK_SYNC:-0}" == "1" ]]; then
+  exit 0
+fi
+
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 "${REPO_ROOT}/scripts/sync-global.sh"

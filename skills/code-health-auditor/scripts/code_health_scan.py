@@ -30,6 +30,7 @@ MOCK_ONLY_ATTRS = {"assert_called", "assert_called_once", "assert_called_with", 
 
 GUARD_FN_RE = re.compile(r"^(?:authorize|authenticate|guard[A-Za-z0-9_]*|(?:is|has|can|check|verify|validate)_?[A-Za-z0-9_]*?(?:valid|allow|allowed|auth|authorized|authenticated|admin|safe|permit|permitted|permission|access|role|token|sig|signature|jwt|hmac|cred|credentials|session|acl|policy|webhook)[A-Za-z0-9_]*)$", re.IGNORECASE)
 BOUNDARY_RE = re.compile(r"\b(?:threading|asyncio|multiprocessing|Lock|RLock|Semaphore|Queue|subprocess|sqlite3|transaction|rollback|os\.replace|unlink|rmtree|hmac|jwt|authorize|authenticate|permission|webhook|socket|urlopen|requests|httpx)\b")
+BOUNDARY_TOKENS = {"threading", "asyncio", "multiprocessing", "Lock", "RLock", "Semaphore", "Queue", "subprocess", "sqlite3", "transaction", "rollback", "unlink", "rmtree", "hmac", "jwt", "authorize", "authenticate", "permission", "webhook", "socket", "urlopen", "requests", "httpx"}
 C_TOKEN_RE = re.compile(r"//[^\n]*|/\*[\s\S]*?\*/|'(?:\\.|[^'\\])*'|\"(?:\\.|[^\"\\])*\"|`(?:\\.|[^`\\])*`")
 JS_IMPORT_RE = re.compile(r"""^\s*import\s+(?!type\b)(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]""", re.MULTILINE)
 JS_EMPTY_CATCH_RE = re.compile(r"\bcatch\s*(?:\([^)]*\))?\s*\{\s*\}")
@@ -147,6 +148,10 @@ def _is_empty_fallback(expr: ast.AST | None) -> bool:
 
 def _ast_skeleton(fn_node: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
     return "|".join(f"{type(n).__name__}:{type(n.value).__name__}" if isinstance(n, ast.Constant) else type(n).__name__ for s in fn_node.body for n in ast.walk(s) if not (isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant) and isinstance(n.value.value, str)))
+
+def _py_signals(tree: ast.Module) -> list[str]:
+    ids = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)} | {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)} | {s for n in ast.walk(tree) if isinstance(n, ast.alias) for s in (n.name.split(".")[0], n.name.split(".")[-1])} | {n.name for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+    return sorted((ids & BOUNDARY_TOKENS) | ({"os.replace"} if any(isinstance(n, ast.Attribute) and n.attr == "replace" and isinstance(n.value, ast.Name) and n.value.id == "os" for n in ast.walk(tree)) else set()))
 
 def _check_unreachable(stmts: list[ast.stmt], rel_path: str, out: list[dict[str, Any]]) -> None:
     term = False
@@ -353,8 +358,9 @@ def _scan_py_tests(tree: ast.Module, rel_path: str, out: list[dict[str, Any]]) -
     return total, skipped
 
 
-def _scan_js_ts_module(fp: Path, root: Path, src: str, is_test: bool, import_graph: dict[str, list[tuple[int, str]]], direct_tests: dict[str, set[str]], out: list[dict[str, Any]]) -> tuple[int, int]:
+def _scan_js_ts_module(fp: Path, root: Path, src: str, is_test: bool, import_graph: dict[str, list[tuple[int, str]]], direct_tests: dict[str, set[str]], out: list[dict[str, Any]]) -> tuple[int, int, list[str]]:
     rel_str, masked = fp.relative_to(root).as_posix(), mask_c_tokens(src)
+    js_sigs = sorted(set(BOUNDARY_RE.findall(masked)))
     for m in JS_IMPORT_RE.finditer(src):
         if m.group(1).startswith("."):
             base = (fp.parent / m.group(1)).resolve()
@@ -368,13 +374,13 @@ def _scan_js_ts_module(fp: Path, root: Path, src: str, is_test: bool, import_gra
     out.extend(make_finding("error", "reliability", "bare_or_empty_exception_swallow", rel_str, masked.count("\n", 0, m.start()) + 1, "Empty `catch {}` block silently swallows runtime exceptions.") for m in JS_EMPTY_CATCH_RE.finditer(masked) if "//" not in src[m.start() : m.end()] and "/*" not in src[m.start() : m.end()])
     out.extend(make_finding("error", "reliability", "fail_open_guard_exception", rel_str, masked.count("\n", 0, m.start()) + 1, f"Guard `{ m.group(1) or m.group(2)}` returns `true` inside `catch` (Fail-Open).", symbol=(m.group(1) or m.group(2) or "")) for m in JS_GUARD_TRUE_RE.finditer(masked) if GUARD_FN_RE.match(m.group(1) or m.group(2) or ""))
     if not is_test:
-        return 0, 0
+        return 0, 0, js_sigs
     skipped = len(JS_SKIP_RE.findall(masked))
     out.extend(make_finding("advisory", "testing", "skipped_or_xfail_test_debt", rel_str, masked.count("\n", 0, m.start()) + 1, "Skipped `.skip(...)` test left in suite.") for m in JS_SKIP_RE.finditer(masked))
-    out.extend(make_finding("error", "testing", "tautological_assertion", rel_str, src.count("\n", 0, m.start()) + 1, f"Tautological `{m.group(0)}` assertion always passes.") for m in JS_TAUTOLOGY_RE.finditer(src))
-    tests = list(JS_TEST_RE.finditer(src))
+    out.extend(make_finding("error", "testing", "tautological_assertion", rel_str, src.count("\n", 0, m.start()) + 1, f"Tautological `{m.group(0)}` assertion always passes.") for m in JS_TAUTOLOGY_RE.finditer(src) if masked[m.start()] != " ")
+    tests = [m for m in JS_TEST_RE.finditer(src) if masked[m.start()] != " "]
     out.extend(make_finding("error", "testing", "hollow_test_no_assertions", rel_str, src.count("\n", 0, m.start()) + 1, f"Test `{m.group(2)}` has no `expect`/`assert` check.", symbol=m.group(2)) for m in tests if not re.search(r"\b(?:expect|assert|should|rejects|throws)\b", brace_body(masked, m.end() - 1)))
-    return len(tests) + skipped, skipped
+    return len(tests) + skipped, skipped, js_sigs
 
 
 def _find_import_cycles(graph: dict[str, list[tuple[int, str]]]) -> list[tuple[list[str], int]]:
@@ -463,11 +469,13 @@ def scan_repository(root: Path, *, pillars: set[str] | None = None, include_fixt
             test_blobs.append(src)
         else:
             prod_files, prod_loc = prod_files + 1, prod_loc + clines
-            prod_meta[rel_str] = {"loc": clines, "ext": ext, "stem": fp.stem, "parts": rel.parts, "mirror": is_mirror, "cog": 0, "top_sym": "", "signals": sorted(set(BOUNDARY_RE.findall(src)))}
+            prod_meta[rel_str] = {"loc": clines, "ext": ext, "stem": fp.stem, "parts": rel.parts, "mirror": is_mirror, "cog": 0, "top_sym": "", "signals": []}
         if ext in TOOLCHAIN_EXTS:
             continue
         if ext in JS_TS_EXTS:
-            tc, sc = _scan_js_ts_module(fp, resolved, src, is_test, import_graph, direct_tests, findings)
+            tc, sc, js_sigs = _scan_js_ts_module(fp, resolved, src, is_test, import_graph, direct_tests, findings)
+            if not is_test:
+                prod_meta[rel_str]["signals"] = js_sigs
             total_tests, skipped_tests = total_tests + tc, skipped_tests + sc
             continue
         try:
@@ -478,7 +486,7 @@ def scan_repository(root: Path, *, pillars: set[str] | None = None, include_fixt
             continue
         max_cog, top_sym = _scan_py_module(tree, lines, rel=rel, rel_str=rel_str, is_test=is_test, is_mirror=is_mirror, mod_map=py_mod_map, import_graph=import_graph, direct_tests=direct_tests, clones=clones, out=findings)
         if not is_test and rel_str in prod_meta:
-            prod_meta[rel_str]["cog"], prod_meta[rel_str]["top_sym"] = max_cog, top_sym
+            prod_meta[rel_str]["cog"], prod_meta[rel_str]["top_sym"], prod_meta[rel_str]["signals"] = max_cog, top_sym, _py_signals(tree)
         elif is_test:
             tc, sc = _scan_py_tests(tree, rel_str, findings)
             total_tests, skipped_tests = total_tests + tc, skipped_tests + sc
@@ -523,12 +531,13 @@ def scan_repository(root: Path, *, pillars: set[str] | None = None, include_fixt
         prio = round((1.0 + math.log1p(trans_ca)) * (1.0 + min(cog / 25.0, 3.0) + math.log1p(churn) + min(len(sigs) * 0.35, 2.0)) * (1.6 if not is_tested else (1.25 if not d_tests else 1.0)), 2)
         if clines > 600 or cog >= 25:
             debt_rows.append({"file": rel_str, "code_lines": clines, "max_cognitive": cog, "top_symbol": meta["top_sym"], "churn_90d": churn, "fan_in": trans_ca, "debt_score": round((cog + clines / 40.0) * (1.0 + math.log1p(churn)), 1)})
-        is_hub, is_bound = (trans_ca >= 2 or direct_ca >= 2 or churn >= 2), (bool(sigs) and clines >= 40)
-        if is_hub or is_bound:
-            candidates.append({"file": rel_str, "channel": "hub+boundary" if (is_hub and is_bound) else ("core_hub" if is_hub else "stateful_boundary"), "risk_priority": prio, "code_lines": clines, "fan_in": trans_ca, "direct_fan_in": direct_ca, "fan_out": ce, "instability": instab, "max_cognitive": cog, "churn_90d": churn, "signals": sigs[:5], "static_flags": flag_counts.get(rel_str, 0), "callers": sorted(rev_adj.get(rel_str, set()))[:3], "callees": sorted(fwd_adj.get(rel_str, set()))[:3], "co_changed_with": co_map.get(rel_str, [])[:2], "paired_tests": d_tests[:3] if d_tests else (["INDIRECT_ONLY"] if is_tested else ["UNREACHABLE"])})
+        is_hub, is_churn, is_bound = (trans_ca >= 2 or direct_ca >= 2), (churn >= 2), (bool(sigs) and clines >= 40)
+        if is_hub or is_churn or is_bound:
+            ch = "hub+boundary" if (is_hub and is_bound) else ("core_hub" if is_hub else ("churn+boundary" if (is_churn and is_bound) else ("stateful_boundary" if is_bound else "churn_hotspot")))
+            candidates.append({"file": rel_str, "channel": ch, "risk_priority": prio, "code_lines": clines, "fan_in": trans_ca, "direct_fan_in": direct_ca, "fan_out": ce, "instability": instab, "max_cognitive": cog, "churn_90d": churn, "signals": sigs[:5], "static_flags": flag_counts.get(rel_str, 0), "callers": sorted(rev_adj.get(rel_str, set()))[:3], "callees": sorted(fwd_adj.get(rel_str, set()))[:3], "co_changed_with": co_map.get(rel_str, [])[:2], "paired_tests": d_tests[:3] if d_tests else (["INDIRECT_ONLY"] if is_tested else ["UNREACHABLE"])})
 
     candidates.sort(key=lambda x: (-x["risk_priority"], x["file"]))
-    hubs = [c for c in candidates if "hub" in c["channel"]][:4]
+    hubs = [c for c in candidates if "hub" in c["channel"] or c["channel"] == "churn_hotspot"][:4]
     picked = {c["file"]: c for c in hubs + [c for c in candidates if "boundary" in c["channel"] and c["file"] not in {h["file"] for h in hubs}][:4]}
     for c in candidates:
         if len(picked) < 8:

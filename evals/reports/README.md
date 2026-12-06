@@ -4,7 +4,7 @@
 
 | 版本节点 | 对应报告 / 记录位置 | 核心里程碑与评测口径 |
 | :---: | :--- | :--- |
-| **`v0.6.0`（双插件架构与代码评估升级）** | 收录于 [version-evolution-benchmarks.md](../../docs/version-evolution-benchmarks.md) | 拆分为通用底座 `agy-project-pilot` + Agent 护栏 `agy-agent-guard` 双插件并导出便携 `skills/`；新增 `code-health-auditor`，34 项离线测试全绿与 9 题盲测体系 |
+| **`v0.6.0`（双插件架构与代码评估升级）** | [v0.6.0-dual-plugin-and-code-health.md](./v0.6.0-dual-plugin-and-code-health.md) | 拆分为 `agy-project-pilot` + `agy-agent-guard` 双插件并导出便携 `skills/`；新增 `<=600` 行测绘仪驱动的 `code-health-auditor`，`35/35` 离线门禁与 **`9/9` 题（`41/41, 100%`）顶层全盲满分** |
 | `v0.5.0`（历史归档） | [v0.5.0-data-and-bench-guard.md](./v0.5.0-data-and-bench-guard.md) | 新增 `agent-data-and-bench-guard`、30 项静态与干净样本零误报对照（`100%`）、8 题中性目录（`ws_01`～`ws_08`）顶层独立会话全盲满分（`36/36`） |
 | `v0.4.1`（历史归档） | 收录于 [version-evolution-benchmarks.md](../../docs/version-evolution-benchmarks.md) | 移除隐藏目录干扰、全量 7 题同批次顶层独立会话校准（`29/29`） |
 | `v0.4.0`（历史归档） | [v0.4.0-first-principles-audit.md](./v0.4.0-first-principles-audit.md) | 规则去重瘦身、消除项目 `AGENTS.md` 双重拷贝、区分脚本硬错误与阅读提醒（`24/24`） |
@@ -14,4 +14,4 @@
 | `v0.0.2`（历史归档） | [v0.0.2-regression.md](./v0.0.2-regression.md) | 定量分流阈值校准、澄清阶段禁止提前跑初始化脚本、补齐多语言栈探测 |
 | `v0.0.1`（历史归档） | [v0.0.1-baseline.md](./v0.0.1-baseline.md) | 初版单技能基线与首批 6 题沙箱盲测摸底（`18/22`） |
 
-> **阅读提示**：`v0.0.1`～`v0.4.0` 报告均为对应发版时点的历史冻结快照，文中提及的早期题数、旧版运行目录或已退役手册仅作演进对照，请以最新的 [v0.5.0 报告](./v0.5.0-data-and-bench-guard.md) 与 [README.md](../../README.md) 为准。
+> **阅读提示**：`v0.0.1`～`v0.5.0` 报告均为对应发版时点的历史冻结快照，文中提及的早期题数、旧版运行目录或已退役手册仅作演进对照，请以最新的 [v0.6.0 报告](./v0.6.0-dual-plugin-and-code-health.md) 与 [README.md](../../README.md) 为准。

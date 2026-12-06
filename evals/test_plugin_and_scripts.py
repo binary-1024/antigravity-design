@@ -50,6 +50,9 @@ ALLOWED_PLUGIN_JSON_KEYS = {
     "author",
     "homepage",
     "repository",
+    "keywords",
+    "license",
+    "category",
     "disabled",
 }
 
@@ -91,6 +94,9 @@ def run_all_checks() -> dict[str, Any]:
     prompts = manifest.get("suggestedPrompts") or []
     guard_prompts = guard_manifest.get("suggestedPrompts") or []
     guard_zero_rules = not (AGENT_GUARD_PLUGIN_DIR / "rules").exists()
+    changelog_path = REPO_ROOT / "CHANGELOG.md"
+    changelog_txt = changelog_path.read_text(encoding="utf-8") if changelog_path.is_file() else ""
+    changelog_ok = bool(re.search(rf"^## \[v?{re.escape(repo_ver)}\]", changelog_txt, re.MULTILINE))
     a1_ok = (
         not unknown_keys
         and manifest.get("version") == repo_ver
@@ -99,13 +105,14 @@ def run_all_checks() -> dict[str, Any]:
         and len(prompts) == 3
         and len(guard_prompts) == 3
         and guard_zero_rules
+        and changelog_ok
     )
     record(
         "S01_plugin_manifest_schema",
         "static_quality",
         a1_ok,
         (
-            f"pilot_ver={manifest.get('version')}, guard_ver={guard_manifest.get('version')} (VERSION={repo_ver}), "
+            f"pilot_ver={manifest.get('version')}, guard_ver={guard_manifest.get('version')} (VERSION={repo_ver}, changelog={changelog_ok}), "
             f"unknown_keys={sorted(unknown_keys)}, logos={logo_ok}, prompts={len(prompts)}+{len(guard_prompts)}, guard_zero_rules={guard_zero_rules}"
         ),
     )
@@ -1053,7 +1060,7 @@ def run_all_checks() -> dict[str, Any]:
         rc_z2, out_z2 = run_py(DOC_SCAN_SCRIPT, "--root", str(p), "--json")
         d_z2 = json.loads(out_z2) if rc_z2 == 0 else {}
         rc_z3, out_z3 = run_py(CODE_HEALTH_SCAN_SCRIPT, "--root", str(p), "--json")
-        d_z3 = json.loads(out_z3) if rc_z3 == 0 else {"hard_errors": ["rc_nonzero"], "advisories": []}
+        d_z3 = json.loads(out_z3) if rc_z3 in (0, 1, 2) and out_z3.strip() else {"hard_errors": ["rc_unexpected"], "advisories": []}
         z1_findings = d_z1.get("findings", [])
         z2_findings = [f for f in d_z2.get("findings", []) if not f.get("exempted")]
         z3_findings = [*d_z3.get("hard_errors", []), *d_z3.get("advisories", [])]
@@ -1487,7 +1494,7 @@ def run_all_checks() -> dict[str, Any]:
     ch_rubric = CODE_AUDIT_SKILL_DIR / "references" / "audit-rubric-and-report.md"
     scanner_loc = len(CODE_HEALTH_SCAN_SCRIPT.read_text(encoding="utf-8").splitlines()) if CODE_HEALTH_SCAN_SCRIPT.is_file() else 9999
     rc_chs, out_chs = run_py(CODE_HEALTH_SCAN_SCRIPT, "--root", str(REPO_ROOT), "--json")
-    d_chs = json.loads(out_chs) if rc_chs == 0 else {}
+    d_chs = json.loads(out_chs) if rc_chs in (0, 1, 2) and out_chs.strip() else {}
     chs_summ = d_chs.get("summary", {})
     s09_ok = (
         CODE_HEALTH_SCAN_SCRIPT.is_file()
@@ -1569,7 +1576,7 @@ def main() -> int:
         for item in summary["checks"]:
             mark = "PASS" if item["passed"] else "FAIL"
             print(f"  [{mark}] {item['id']} ({item['category']}): {item['detail']}")
-    return 0
+    return 0 if summary["passed"] == summary["total"] else 1
 
 
 if __name__ == "__main__":

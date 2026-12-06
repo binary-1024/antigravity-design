@@ -23,7 +23,24 @@ from pathlib import Path
 PER_FILE_BYTE_LIMIT = 24_000
 RECOMMENDED_ROOT_RULE_BYTES = 4_096
 AGGREGATE_TOKEN_BUDGET = 20_000
-SCAN_IGNORE_DIRS = {"node_modules", ".git", "dist", "build", ".next", ".venv", "venv", "target", "__pycache__"}
+SCAN_IGNORE_DIRS = {
+    "node_modules",
+    ".git",
+    "dist",
+    "build",
+    "out",
+    "coverage",
+    ".next",
+    ".venv",
+    "venv",
+    "vendor",
+    "third_party",
+    "target",
+    "__pycache__",
+    "_runs",
+    ".runs",
+    ".run_ledgers",
+}
 
 
 def run_git(cwd: Path, *args: str) -> tuple[int, str]:

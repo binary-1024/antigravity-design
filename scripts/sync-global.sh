@@ -44,9 +44,10 @@ for PLUGIN_DIR_NAME in "${PLUGIN_NAMES[@]}"; do
 
   DEST_DIR="${GLOBAL_PLUGINS_ROOT}/${PLUGIN_DIR_NAME}"
   STAGE_DIR="${GLOBAL_PLUGINS_ROOT}/.${PLUGIN_DIR_NAME}.staging.$$"
-  STAGING_DIRS+=("${STAGE_DIR}")
+  OLD_DIR="${GLOBAL_PLUGINS_ROOT}/.${PLUGIN_DIR_NAME}.old.$$"
+  STAGING_DIRS+=("${STAGE_DIR}" "${OLD_DIR}")
 
-  rm -rf "${STAGE_DIR}"
+  rm -rf "${STAGE_DIR}" "${OLD_DIR}"
   mkdir -p "${STAGE_DIR}"
 
   git archive HEAD "${PLUGIN_REL_PATH}" | tar -x -C "${STAGE_DIR}" --strip-components=2
@@ -65,8 +66,11 @@ PY
       "${VERSION_STR}" "${GIT_REF}" "${COMMIT_SHA}" "${SYNC_TIME}" >> "${STAGE_DIR}/README.md"
   fi
 
-  rm -rf "${DEST_DIR}"
+  if [[ -e "${DEST_DIR}" || -L "${DEST_DIR}" ]]; then
+    mv "${DEST_DIR}" "${OLD_DIR}"
+  fi
   mv "${STAGE_DIR}" "${DEST_DIR}"
+  rm -rf "${OLD_DIR}"
 
   echo "[${PLUGIN_DIR_NAME}] Synced v${VERSION_STR} (${GIT_REF}, commit ${COMMIT_SHA}) -> ${DEST_DIR}"
 done

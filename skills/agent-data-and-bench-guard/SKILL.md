@@ -29,7 +29,7 @@ Run [agent_data_bench_scan.py](./scripts/agent_data_bench_scan.py) to separate *
 # Full scan (auto-detects contracts, slicers, shell/python writers, data dirs, and benchmarks):
 python3 ~/.agents/skills/agent-data-and-bench-guard/scripts/agent_data_bench_scan.py --root .
 
-# Structured JSON, custom dir names, or strict CI gate (hard_errors only):
+# Structured JSON, custom dir names, or strict CI gate (`--errors-only` exits 0 when `hard_errors == 0`):
 python3 ~/.agents/skills/agent-data-and-bench-guard/scripts/agent_data_bench_scan.py --root . --json
 python3 ~/.agents/skills/agent-data-and-bench-guard/scripts/agent_data_bench_scan.py --root . --mode auto --bench-dirs "<dir1,dir2>" --data-dirs "<dir3>"
 python3 ~/.agents/skills/agent-data-and-bench-guard/scripts/agent_data_bench_scan.py --root . --errors-only
