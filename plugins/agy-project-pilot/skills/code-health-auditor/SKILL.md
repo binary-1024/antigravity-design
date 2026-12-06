@@ -15,8 +15,8 @@ description: >-
 
 # Codebase Health, Topology & Test Auditor (`code-health-auditor`)
 
-Evaluate codebases by dividing work strictly by **First Principles**:
-1. **Lean Risk Cartographer (`code_health_scan.py`, `<=600` LOC)** maps global module dependency topology (`Fan-in` $Ca$, `Fan-out` $Ce$, Instability $I$, Tarjan cycles), `90-day Git churn × Cognitive Complexity` hotspots, deterministic bug guards, and **`Prod ↔ Test` pairing cards**;
+Evaluate codebases by dividing work strictly by **comparative strengths**:
+1. **Lean Risk Cartographer (`code_health_scan.py`, `<=600` LOC)** maps global module dependency topology (`Fan-in` $Ca$ direct/transitive, `Fan-out` $Ce$, Instability $I$, Tarjan cycles), `90-day Git churn × Python nesting complexity` hotspots, deterministic bug guards, and **`Prod ↔ Test` pairing cards**;
 2. **Host Native Toolchains (`ruff` / `tsc` / `go vet` / `cargo check` / test runner)** verify language-level types, compiler diagnostics, and live execution when installed;
 3. **LLM Semantic & Counterfactual Audit (`Track A` + `Track B`)** inspects **paired call edges** and **`Prod ↔ Test` cards** across 100% of the Mandatory Deep-Read Queue.
 
@@ -45,7 +45,7 @@ python3 ~/.gemini/config/plugins/agy-project-pilot/skills/code-health-auditor/sc
 - **Signal Tiers**:
   - **Deterministic `hard_errors`**: `syntax_parse_error`, `circular_module_dependency` (Tarjan SCC), `prod_imports_test_module`, `unreachable_code`, `mutable_default_argument`, `mutable_class_shared_state`, `bare_or_empty_exception_swallow`, `fail_open_guard_exception`, `blocking_sleep_in_async_fn`, `hollow_test_no_assertions`, `tautological_assertion`.
   - **Actionable `advisories`**: `upward_layer_coupling`, `duplicate_function_clone`, `unused_private_function`, `catching_base_exception_no_reraise`, `broad_exception_silent_fallback`, `blocking_io_in_async_fn`, `fire_and_forget_async_task`, `unclosed_resource_or_lock`, `missing_io_or_subprocess_timeout`, `unchecked_subprocess_exit_code`, `over_mocked_shallow_test`, `skipped_or_xfail_test_debt`, `untested_core_module`, `missing_test_suite`.
-  - **Folded Metrics (Zero Alert Spam)**: Structural bloat is summarized once in `[Top Structural Complexity Debt (Cognitive x 90d-Churn)]` rather than flooding context with per-function warnings.
+  - **Folded Metrics (Zero Alert Spam)**: Structural bloat is summarized once in `[Top Structural Complexity Debt (Python Nesting x 90d-Churn)]` rather than flooding context with per-function warnings.
 
 ---
 
@@ -66,7 +66,7 @@ python3 ~/.gemini/config/plugins/agy-project-pilot/skills/code-health-auditor/sc
 ## Step 3: Evidence-Locked Report & Verified Core Ledger
 
 - Load [Audit Rubric & Report Template](./references/audit-rubric-and-report.md) when producing a full codebase scorecard or refactoring roadmap.
-- **Pair Exact Metrics with Plain Engineering Explanations**: Keep exact metric values (`Ca`, `Ce`, `I`, `cog`, `churn`, `INDIRECT_ONLY`) **and** immediately attach a plain-language developer gloss (e.g., *"`Ca=14`（被 14 个文件依赖）· `churn=12`（近 90 天改过 12 次）· `cog=86`（最深嵌套复杂度，建议 `<25`）· `INDIRECT_ONLY`（无专属单测，仅上层顺带覆盖）"*).
+- **Pair Exact Metrics with Plain Engineering Explanations**: Keep exact metric values (`Ca`, `Ce`, `I`, `cog`, `churn`, `INDIRECT_ONLY`) **and** immediately attach a plain-language developer gloss (e.g., *"`Ca=4(direct)/14(transitive)`（被 4 个模块直接导入、全链路波及 14 个文件）· `churn=12`（近 90 天改过 12 次）· `cog=86(py_nesting)`（Python 嵌套复杂度，建议 `<25`；非 Python 标 `n/a`）· `INDIRECT_ONLY`（无专属单测，仅上层顺带覆盖）"*).
 - Prioritize findings into **`P0` (Confirmed Runtime Bug / Contract Mismatch / False-Green Test)**, **`P1` (High-Blast-Radius Coupling / Stability & Coverage Gaps)**, and **`P2` (Cognitive × Churn Structural Debt)** with exact `file:line` citations.
 - **Verified Core Ledger + Objective Blind Spots (No Performative Disclaimers)**:
   - List **every core hub, boundary module, and test pair actually inspected** with its verdict (`Verified Core Ledger`);

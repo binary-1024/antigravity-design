@@ -2,7 +2,7 @@
 """Zero-Dependency Agent Data Contract & Benchmark Guard Scanner (`agent_data_bench_scan.py`).
 
 Layer-1 deterministic + AST scanner for `agent-data-and-bench-guard`:
-Separates findings into two strict epistemic tiers so heuristics never force blind edits:
+Separates findings into two strict severity tiers so heuristics never force blind edits:
   - `tier: "error"` (`hard_errors` — 100% deterministic violations):
       * `unclosed_frontmatter` / `oversized_frontmatter` (> 80 lines)
       * `yaml_backslash_wrap` / `yaml_unquoted_bool_trap` / `yaml_unquoted_colon_trap` / `yaml_unquoted_scalar_trap`
@@ -10,7 +10,7 @@ Separates findings into two strict epistemic tiers so heuristics never force bli
       * `unclosed_markdown_fence` / `markdown_inner_fence_collision`
       * `bench_verdict_leak_in_id_or_path` / `bench_provenance_or_oracle_exposed`
       * `cross_dir_symlink_snapshot_blindspot` / `broken_symlink` / `rmtree_dereferenced_symlink_target`
-  - `tier: "advisory"` (`advisories` — high-SNR spotlights for semantic Agent triage):
+  - `tier: "advisory"` (`advisories` — review spotlights for context-aware Agent triage):
       * `json_multiline_escape_bloat` / `oversized_case_markdown` / `markdown_extreme_line_length` / `unstructured_large_md_case_dump`
       * `yaml_dump_missing_width`
       * `envelope_line_range_desync` / `lexicographical_diff_truncation` / `head_slice_without_omission_marker`
@@ -289,7 +289,7 @@ def _inspect_yaml_scalar_line(
         findings.append(
             Finding(
                 tier="error",
-                law="Law 2 (Frontmatter & YAML)",
+                law="Rule 2 (Frontmatter & YAML)",
                 kind="yaml_backslash_wrap",
                 path=rel,
                 line=lno,
@@ -316,7 +316,7 @@ def _inspect_yaml_scalar_line(
         findings.append(
             Finding(
                 tier="error",
-                law="Law 2 (Frontmatter & YAML)",
+                law="Rule 2 (Frontmatter & YAML)",
                 kind="yaml_unquoted_scalar_trap",
                 path=rel,
                 line=lno,
@@ -335,7 +335,7 @@ def _inspect_yaml_scalar_line(
         findings.append(
             Finding(
                 tier="error",
-                law="Law 2 (Frontmatter & YAML)",
+                law="Rule 2 (Frontmatter & YAML)",
                 kind="yaml_unquoted_bool_trap",
                 path=rel,
                 line=lno,
@@ -350,7 +350,7 @@ def _inspect_yaml_scalar_line(
         findings.append(
             Finding(
                 tier="error",
-                law="Law 2 (Frontmatter & YAML)",
+                law="Rule 2 (Frontmatter & YAML)",
                 kind="yaml_unquoted_colon_trap",
                 path=rel,
                 line=lno,
@@ -365,7 +365,7 @@ def _inspect_yaml_scalar_line(
         findings.append(
             Finding(
                 tier="error",
-                law="Law 2 (Frontmatter & YAML)",
+                law="Rule 2 (Frontmatter & YAML)",
                 kind="yaml_unquoted_scalar_trap",
                 path=rel,
                 line=lno,
@@ -377,7 +377,7 @@ def _inspect_yaml_scalar_line(
         findings.append(
             Finding(
                 tier="error",
-                law="Law 2 (Frontmatter & YAML)",
+                law="Rule 2 (Frontmatter & YAML)",
                 kind="yaml_unquoted_scalar_trap",
                 path=rel,
                 line=lno,
@@ -437,7 +437,7 @@ def _parse_yaml_frontmatter_dict(fm_lines: list[str]) -> dict[str, Any]:
 
 
 def _detect_high_entropy_ascii_blob(lines: list[str]) -> tuple[int, str] | None:
-    """Return `(line_no, sample_desc)` if text embeds large Hexdump or Base64 blobs (Law 4)."""
+    """Return `(line_no, sample_desc)` if text embeds multi-row Hexdump or Base64 dump blocks (Rule 4)."""
     hexdump_streak = 0
     hexdump_start = 0
     b64_streak = 0
@@ -517,7 +517,7 @@ def _scan_markdown_and_yaml(
                 findings.append(
                     Finding(
                         tier="error",
-                        law="Law 2 (Frontmatter & YAML)",
+                        law="Rule 2 (Frontmatter & YAML)",
                         kind="unclosed_frontmatter",
                         path=rel,
                         line=1,
@@ -532,7 +532,7 @@ def _scan_markdown_and_yaml(
                     findings.append(
                         Finding(
                             tier="error",
-                            law="Law 2 (Frontmatter & YAML)",
+                            law="Rule 2 (Frontmatter & YAML)",
                             kind="oversized_frontmatter",
                             path=rel,
                             line=close_idx + 1,
@@ -548,7 +548,7 @@ def _scan_markdown_and_yaml(
                 obj_id = str(fm_dict.get("case_id") or fm_dict.get("id") or md_path.stem)
                 fm_index[(md_path.parent.as_posix(), obj_id)] = (md_path, fm_dict)
 
-        # Law 3: Per-case Markdown byte budget (`<= 36 KB`) on case/dossier views
+        # Rule 3: Per-case Markdown byte budget (`<= 36 KB`) on case/dossier views
         rel_parts = set(rel.split("/")[:-1])
         is_living_doc = (
             md_path.name.lower() in LIVING_DOC_NAMES
@@ -561,7 +561,7 @@ def _scan_markdown_and_yaml(
             findings.append(
                 Finding(
                     tier="advisory",
-                    law="Law 3 (Single-Case Size Budget)",
+                    law="Rule 3 (Single-Case Size Budget)",
                     kind="oversized_case_markdown",
                     path=rel,
                     line=1,
@@ -581,7 +581,7 @@ def _scan_markdown_and_yaml(
                     findings.append(
                         Finding(
                             tier="advisory",
-                            law="Law 1 & 2 (Dual Contract & YAML)",
+                            law="Rule 1 & 2 (Dual Contract & YAML)",
                             kind="unstructured_large_md_case_dump",
                             path=rel,
                             line=idx_b + 1,
@@ -608,7 +608,7 @@ def _scan_markdown_and_yaml(
                 findings.append(
                     Finding(
                         tier="advisory",
-                        law="Law 3 (Line Length Budget)",
+                        law="Rule 3 (Line Length Budget)",
                         kind="markdown_extreme_line_length",
                         path=rel,
                         line=idx + 1,
@@ -644,7 +644,7 @@ def _scan_markdown_and_yaml(
                     findings.append(
                         Finding(
                             tier="error",
-                            law="Law 4 (Dynamic Code Fence)",
+                            law="Rule 4 (Dynamic Code Fence)",
                             kind="markdown_inner_fence_collision",
                             path=rel,
                             line=idx + 1,
@@ -661,7 +661,7 @@ def _scan_markdown_and_yaml(
             findings.append(
                 Finding(
                     tier="error",
-                    law="Law 4 (Dynamic Code Fence)",
+                    law="Rule 4 (Dynamic Code Fence)",
                     kind="unclosed_markdown_fence",
                     path=rel,
                     line=open_fence_line,
@@ -670,14 +670,14 @@ def _scan_markdown_and_yaml(
                 )
             )
 
-        # Law 4: High-entropy Hexdump / Base64 blob check
+        # Rule 4: Multi-row Hexdump / Base64 dump block check
         blob_hit = _detect_high_entropy_ascii_blob(lines[body_start_idx:])
         if blob_hit is not None:
             b_line, b_desc = blob_hit
             findings.append(
                 Finding(
                     tier="advisory",
-                    law="Law 4 (Binary & Hexdump Entropy Guard)",
+                    law="Rule 4 (Binary & Hexdump Dump Guard)",
                     kind="high_entropy_ascii_blob",
                     path=rel,
                     line=body_start_idx + b_line,
@@ -772,7 +772,7 @@ def _verify_pointer_dicts(
                 findings.append(
                     Finding(
                         tier="error",
-                        law="Law 1 (Artifact Pointer Integrity)",
+                        law="Rule 1 (Artifact Pointer Integrity)",
                         kind="broken_artifact_pointer",
                         path=rel_source,
                         line=line_no,
@@ -790,7 +790,7 @@ def _verify_pointer_dicts(
                 findings.append(
                     Finding(
                         tier="error",
-                        law="Law 1 (Artifact Pointer Integrity)",
+                        law="Rule 1 (Artifact Pointer Integrity)",
                         kind="broken_artifact_pointer",
                         path=rel_source,
                         line=line_no,
@@ -807,7 +807,7 @@ def _verify_pointer_dicts(
                 findings.append(
                     Finding(
                         tier="error",
-                        law="Law 1 (Artifact Pointer Integrity)",
+                        law="Rule 1 (Artifact Pointer Integrity)",
                         kind="broken_artifact_pointer",
                         path=rel_source,
                         line=line_no,
@@ -880,7 +880,7 @@ def _scan_jsonl_roundtrip_and_bloat(
                         findings.append(
                             Finding(
                                 tier="error",
-                                law="Law 1 (Dual-Layer Contract)",
+                                law="Rule 1 (Dual-Layer Contract)",
                                 kind="malformed_jsonl_row",
                                 path=rel,
                                 line=lno,
@@ -904,7 +904,7 @@ def _scan_jsonl_roundtrip_and_bloat(
                             findings.append(
                                 Finding(
                                     tier="error",
-                                    law="Law 1 (Dual-Layer Contract)",
+                                    law="Rule 1 (Dual-Layer Contract)",
                                     kind="jsonl_schema_type_drift",
                                     path=rel,
                                     line=lno,
@@ -939,7 +939,7 @@ def _scan_jsonl_roundtrip_and_bloat(
                                         findings.append(
                                             Finding(
                                                 tier="error",
-                                                law="Law 1 (Dual-Layer Contract)",
+                                                law="Rule 1 (Dual-Layer Contract)",
                                                 kind="jsonl_frontmatter_drift",
                                                 path=_rel_posix(md_p, root),
                                                 line=1,
@@ -992,7 +992,7 @@ def _scan_jsonl_roundtrip_and_bloat(
                 findings.append(
                     Finding(
                         tier="advisory",
-                        law="Law 1 (Dual-Layer Contract)",
+                        law="Rule 1 (Dual-Layer Contract)",
                         kind="json_multiline_escape_bloat",
                         path=rel,
                         line=1,
@@ -1011,7 +1011,7 @@ def _scan_jsonl_roundtrip_and_bloat(
                     findings.append(
                         Finding(
                             tier="advisory",
-                            law="Law 4 (Binary & Hexdump Entropy Guard)",
+                            law="Rule 4 (Binary & Hexdump Dump Guard)",
                             kind="high_entropy_ascii_blob",
                             path=rel,
                             line=b_line,
@@ -1070,7 +1070,7 @@ def _scan_python_ast_slicers_and_fences(
 
         # Module-level & function-level call checks that may appear outside `def` (e.g. top-level regex constants)
         for mod_sub in ast.walk(tree):
-            # Law 5: Unsafe `#\d+` issue-redaction regex that corrupts `#368 0x...` stack frames
+            # Rule 5: Unsafe `#\d+` issue-redaction regex that corrupts `#368 0x...` stack frames
             if isinstance(mod_sub, ast.Call):
                 m_fname = _call_func_name(mod_sub)
                 if m_fname in ("compile", "sub", "subn") and mod_sub.args:
@@ -1081,7 +1081,7 @@ def _scan_python_ast_slicers_and_fences(
                             findings.append(
                                 Finding(
                                     tier="advisory",
-                                    law="Law 5 (Stack-Frame-Safe Sanitization)",
+                                    law="Rule 5 (Stack-Frame-Safe Sanitization)",
                                     kind="unsafe_issue_hash_redaction_regex",
                                     path=rel,
                                     line=mod_sub.lineno,
@@ -1093,7 +1093,7 @@ def _scan_python_ast_slicers_and_fences(
                                 )
                             )
 
-                # Law 2: `yaml.dump` / `yaml.safe_dump` missing `width>=1000`
+                # Rule 2: `yaml.dump` / `yaml.safe_dump` missing `width>=1000`
                 if (
                     isinstance(mod_sub.func, ast.Attribute)
                     and mod_sub.func.attr in ("dump", "safe_dump", "dump_all", "safe_dump_all")
@@ -1110,7 +1110,7 @@ def _scan_python_ast_slicers_and_fences(
                         findings.append(
                             Finding(
                                 tier="advisory",
-                                law="Law 2 (Zero-Wrap YAML Serialization)",
+                                law="Rule 2 (Zero-Wrap YAML Serialization)",
                                 kind="yaml_dump_missing_width",
                                 path=rel,
                                 line=mod_sub.lineno,
@@ -1188,14 +1188,14 @@ def _scan_python_ast_slicers_and_fences(
                             findings.append(
                                 Finding(
                                     tier="advisory",
-                                    law="Law 3b (Envelope Metadata Sync)",
+                                    law="Rule 3b (Envelope Metadata Sync)",
                                     kind="envelope_line_range_desync",
                                     path=rel,
                                     line=w_lno,
                                     target=f"end_line={end_var}",
                                     detail=(
                                         f"Wrapper at L{w_lno} reuses requested '{end_var}' from slice call at L{s_lno} "
-                                        "without reflecting internal max_lines clamping (causes closure hallucination)."
+                                        "without reflecting internal max_lines clamping (misleads reader about truncated tail)."
                                     ),
                                 )
                             )
@@ -1208,7 +1208,7 @@ def _scan_python_ast_slicers_and_fences(
                     findings.append(
                         Finding(
                             tier="advisory",
-                            law="Law 3 (Causal & Prod-Code Priority Slicing)",
+                            law="Rule 3 (Causal & Prod-Code Priority Slicing)",
                             kind="lexicographical_diff_truncation",
                             path=rel,
                             line=fn_start,
@@ -1263,7 +1263,7 @@ def _scan_python_ast_slicers_and_fences(
                             findings.append(
                                 Finding(
                                     tier="advisory",
-                                    law="Law 3 (Explicit Omission & Causal Slicing)",
+                                    law="Rule 3 (Explicit Omission & Causal Slicing)",
                                     kind="head_slice_without_omission_marker",
                                     path=rel,
                                     line=sub.lineno,
@@ -1290,7 +1290,7 @@ def _scan_python_ast_slicers_and_fences(
                             findings.append(
                                 Finding(
                                     tier="advisory",
-                                    law="Law 4 (Dynamic Code Fence)",
+                                    law="Rule 4 (Dynamic Code Fence)",
                                     kind="static_code_fence_interpolation",
                                     path=rel,
                                     line=sub.lineno,
@@ -1321,7 +1321,7 @@ def _scan_python_ast_slicers_and_fences(
                         findings.append(
                             Finding(
                                 tier="advisory",
-                                law="Law 4 (Binary Entropy Guard)",
+                                law="Rule 4 (Binary Dump Guard)",
                                 kind="raw_decode_without_binary_guard",
                                 path=rel,
                                 line=sub.lineno,
@@ -1344,7 +1344,7 @@ def _scan_python_ast_slicers_and_fences(
                         findings.append(
                             Finding(
                                 tier="error",
-                                law="Law 6 (Symlink & Snapshot Safety)",
+                                law="Rule 6 (Symlink & Snapshot Safety)",
                                 kind="rmtree_dereferenced_symlink_target",
                                 path=rel,
                                 line=sub.lineno,
@@ -1359,7 +1359,7 @@ def _scan_python_ast_slicers_and_fences(
                         findings.append(
                             Finding(
                                 tier="advisory",
-                                law="Law 6 (Symlink & Snapshot Safety)",
+                                law="Rule 6 (Symlink & Snapshot Safety)",
                                 kind="unguarded_rmtree_symlink_risk",
                                 path=rel,
                                 line=sub.lineno,
@@ -1393,7 +1393,7 @@ def _scan_shell_scripts(
                     findings.append(
                         Finding(
                             tier="error",
-                            law="Law 6 (Symlink & Snapshot Safety)",
+                            law="Rule 6 (Symlink & Snapshot Safety)",
                             kind="rmtree_dereferenced_symlink_target",
                             path=rel,
                             line=idx,
@@ -1468,7 +1468,7 @@ def _scan_benchmarks_and_symlinks(
             findings.append(
                 Finding(
                     tier="error",
-                    law="Law 6 (Symlink & Snapshot Safety)",
+                    law="Rule 6 (Symlink & Snapshot Safety)",
                     kind="broken_symlink",
                     path=rel_link,
                     line=1,
@@ -1483,7 +1483,7 @@ def _scan_benchmarks_and_symlinks(
             findings.append(
                 Finding(
                     tier="error",
-                    law="Law 6 (Symlink & Snapshot Safety)",
+                    law="Rule 6 (Symlink & Snapshot Safety)",
                     kind="broken_symlink",
                     path=rel_link,
                     line=1,
@@ -1507,7 +1507,7 @@ def _scan_benchmarks_and_symlinks(
             findings.append(
                 Finding(
                     tier="error",
-                    law="Law 5 (Blind Benchmark Isolation)",
+                    law="Rule 5 (Blind Benchmark Isolation)",
                     kind="bench_provenance_or_oracle_exposed",
                     path=rel_link,
                     line=1,
@@ -1519,7 +1519,7 @@ def _scan_benchmarks_and_symlinks(
             findings.append(
                 Finding(
                     tier="error",
-                    law="Law 6 (Symlink & Snapshot Safety)",
+                    law="Rule 6 (Symlink & Snapshot Safety)",
                     kind="cross_dir_symlink_snapshot_blindspot",
                     path=rel_link,
                     line=1,
@@ -1591,7 +1591,7 @@ def _scan_benchmarks_and_symlinks(
                 findings.append(
                     Finding(
                         tier="advisory",
-                        law="Law 6 (Symlink & Snapshot Safety)",
+                        law="Rule 6 (Symlink & Snapshot Safety)",
                         kind="unversioned_corpus_overwrite_risk",
                         path=rel_cdir,
                         line=1,
@@ -1675,7 +1675,7 @@ def _scan_benchmarks_and_symlinks(
                 findings.append(
                     Finding(
                         tier="error",
-                        law="Law 5 (Blind Benchmark Projection)",
+                        law="Rule 5 (Blind Benchmark Projection)",
                         kind="bench_verdict_leak_in_id_or_path",
                         path=rel_mf,
                         line=1,
@@ -1691,7 +1691,7 @@ def _scan_benchmarks_and_symlinks(
                 findings.append(
                     Finding(
                         tier="advisory",
-                        law="Law 5 (Parametric Memory Guard)",
+                        law="Rule 5 (Parametric Memory Guard)",
                         kind="bench_parametric_memory_side_channel",
                         path=rel_mf,
                         line=1,
@@ -1719,7 +1719,7 @@ def _scan_benchmarks_and_symlinks(
             findings.append(
                 Finding(
                     tier="error",
-                    law="Law 5 (Blind Benchmark Projection)",
+                    law="Rule 5 (Blind Benchmark Projection)",
                     kind="bench_verdict_leak_in_id_or_path",
                     path=_rel_posix(targets_root, resolved_root),
                     line=1,
@@ -1772,7 +1772,7 @@ def _scan_benchmarks_and_symlinks(
             findings.append(
                 Finding(
                     tier="error",
-                    law="Law 5 (Blind Benchmark Isolation)",
+                    law="Rule 5 (Blind Benchmark Isolation)",
                     kind="bench_provenance_or_oracle_exposed",
                     path=exposed_prov_files[0],
                     line=1,
@@ -1788,7 +1788,7 @@ def _scan_benchmarks_and_symlinks(
             findings.append(
                 Finding(
                     tier="advisory",
-                    law="Law 5 (Parametric Memory Guard)",
+                    law="Rule 5 (Parametric Memory Guard)",
                     kind="bench_parametric_memory_side_channel",
                     path=first_rel,
                     line=1,
@@ -1912,7 +1912,7 @@ def main() -> int:
     parser.add_argument(
         "--errors-only",
         action="store_true",
-        help="Report only deterministic hard_errors (tier='error')",
+        help="Report only deterministic hard_errors (tier='error') and exit 1 if any exist",
     )
     parser.add_argument("--json", action="store_true", help="Emit structured JSON report")
     args = parser.parse_args()
@@ -1927,12 +1927,13 @@ def main() -> int:
         extra_data_dirs=extra_data,
         errors_only=args.errors_only,
     )
+    summ = report["summary"]
+    exit_rc = 1 if (args.errors_only and summ["hard_errors"] > 0) else 0
 
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
-        return 0
+        return exit_rc
 
-    summ = report["summary"]
     print(
         f"=== Agent Data & Benchmark Guard ({report['root']}) ===\n"
         f"Scanned: md={summ['scanned_markdown']}, py={summ['scanned_python']}, "
@@ -1941,7 +1942,7 @@ def main() -> int:
     )
     if not report["findings"]:
         print("  [CLEAN] 0 findings detected.")
-        return 0
+        return exit_rc
 
     for item in report["findings"]:
         badge = "ERROR" if item["tier"] == "error" else "ADVISORY"
@@ -1949,7 +1950,7 @@ def main() -> int:
             f"  [{badge}] {item['kind']} ({item['law']}) @ {item['path']}:{item['line']} [{item['target']}]\n"
             f"    -> {item['detail']}"
         )
-    return 0
+    return exit_rc
 
 
 if __name__ == "__main__":

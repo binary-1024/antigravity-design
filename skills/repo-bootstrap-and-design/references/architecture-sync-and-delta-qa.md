@@ -1,6 +1,6 @@
-# 5-Stage Design Governance, Counterfactual ADR & Delta QA
+# 5-Stage Design Governance, Systemic Root-Cause & Delta QA
 
-Load this runbook **ONLY** when starting a **0-to-1 / multi-milestone system**, recording **systemic root-cause & counterfactual ADRs**, or running a **post-feature differential review (Delta QA)**.
+Load this runbook **ONLY** when starting a **0-to-1 / multi-milestone system**, recording **systemic root-cause & pre-commit ADRs**, or running a **post-feature differential review (Delta QA)**.
 
 ---
 
@@ -31,19 +31,18 @@ docs/
 
 ---
 
-## 2. Six-Step Root-Cause & Pre-Commitment Counterfactual Protocol
+## 2. Five-Step Systemic Root-Cause & Three-Item Pre-Commit Check
 
-To prevent narrow tunnel-vision point-fixes, evaluate systemic fixes **before** locking in multi-file code:
+To prevent narrow tunnel-vision point-fixes, follow the 5-step systemic root-cause flow (`问题 -> 发现背景 -> 共性场景抽象 -> 通用解法 -> 验证对比`) and run the 3-item pre-commit side-effect check **before** locking in multi-file code:
 
 1. **问题陈述（Problem）**：精确描述失效现象与 `file:line` / 复现输出。
-2. **触发上下文（Context）**：说明目标链路与触发输入边界。
+2. **发现背景（Context）**：说明目标链路与触发输入边界。
 3. **共性场景抽象（Class of Issue）**：归纳同类机制缺陷的充要条件，严禁只修单一测试样例。
-4. **通用机制解法（Systemic Fix）**：在契约、状态机或公共基础设施层根治整类问题。
-5. **编码前反事实三轴自检（Pre-Commit Counterfactual Gate）**：逆向追问“一阶方案生效后，相邻不变量是否被静默破坏？”重点核查三轴（附高频事故形态）：
-   - **轴 A · 状态与计量守恒（如计量与熔断耦合）**：引入缓存复用（KV-Cache）、上下文折叠或重试后，配额账本/限流器是否误按 `1:1` 累加导致虚胖误熔断？事务部分失败是否破坏幂等性？
-   - **轴 B · 终态与异常边界闭合（如终态轮询死循环 & Fail-Closed 默认值）**：进入终态（`completed`/`failed`/`cancelled`）后订阅或 `useEffect` 是否确实停止？超时、未就绪或解析异常的早退分支，鉴权/命中判定是否一律显式默认 **`False`**（Fail-Closed）？
-   - **轴 C · 标识与路径单射无碰撞（如标识清洗碰撞）**：将 URI/任务 ID 映射为文件名、锁名或缓存 Key 时，`scan:a` 与 `scan/a` 清洗后是否会撞名串号或跨任务误取消？
-6. **实测与回归对比（Verified Impact）**：给出单测、分支覆盖率或基准前后对比。
+4. **通用解法（Systemic Fix）**：在契约、状态机或公共基础设施层根治整类问题。
+5. **验证对比 + 提交前三项隐性副作用必查清单（Pre-Commit Side-Effect Check）**：给出单测/覆盖率前后对比，并逆向核查相邻不变量是否被破坏（附高频事故形态）：
+   - **检查 ① · 状态与计量守恒（如计量与熔断耦合）**：引入缓存复用（KV-Cache）、上下文折叠或重试后，配额账本/限流器是否误按 `1:1` 累加导致虚胖误熔断？事务部分失败是否破坏幂等性？
+   - **检查 ② · 终态与异常边界闭合（如终态轮询死循环 & Fail-Closed 默认值）**：进入终态（`completed`/`failed`/`cancelled`）后订阅或 `useEffect` 是否确实停止？超时、未就绪或解析异常的早退分支，鉴权/命中判定是否一律显式默认 **`False`**（Fail-Closed）？
+   - **检查 ③ · 标识与路径单射无碰撞（如标识清洗碰撞）**：将 URI/任务 ID 映射为文件名、锁名或缓存 Key 时，`scan:a` 与 `scan/a` 清洗后是否会撞名串号或跨任务误取消？
 
 ---
 

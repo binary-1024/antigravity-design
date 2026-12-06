@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Zero-Dependency Neuro-Symbolic Documentation Truth Scanner (`doc_truth_scan.py`).
+"""Zero-Dependency AST & Git Documentation Truth Scanner (`doc_truth_scan.py`).
 
 Layer-1 deterministic scanner for `doc-truth-reconciler`:
 1. Classifies documentation/rule/skill/config-template assets across 5 layers:
@@ -10,7 +10,7 @@ Layer-1 deterministic scanner for `doc-truth-reconciler`:
    - L5_agent_skills   : Workspace & plugin SKILL.md + skill reference manuals
 2. Indexes multi-language code ground truth using Python AST + comment/string-stripped code tokens
    (preventing negative sync tests like `assert "old_fn" not in doc` from blinding the scanner).
-3. Separates findings into two epistemic tiers so heuristics never coerce dummy edits:
+3. Separates findings into two severity tiers so heuristics never coerce dummy edits:
    - `tier: "error"` (`hard_errors` — deterministic broken links, missing local contract paths,
      broken shell-block script invocations/CLI flags, explicit `fn()` phantom calls, deprecated
      term leaks, and `>=40KB` TOC missing/drift).
@@ -1592,8 +1592,8 @@ def check_large_doc_toc(
         return []
 
     split_hint = " (>100KB: consider splitting into subdomain docs)" if raw_bytes >= SPLIT_RECOMMEND_BYTES else ""
-    kb_size = round(raw_bytes / 1024, 1)
-    thresh_kb = round(large_doc_bytes / 1024, 1)
+    kb_size = round(raw_bytes / 1000, 1)
+    thresh_kb = round(large_doc_bytes / 1000, 1)
 
     if not has_toc:
         return [
@@ -1873,7 +1873,7 @@ def main() -> int:
     parser.add_argument(
         "--errors-only",
         action="store_true",
-        help="Filter findings to deterministic hard_errors only (exclude semantic advisories)",
+        help="Filter findings to deterministic hard_errors only and exit 1 if any exist",
     )
     parser.add_argument("--json", action="store_true", help="Output structured JSON")
     args = parser.parse_args()
@@ -1907,7 +1907,7 @@ def main() -> int:
         print(json.dumps(json_out, ensure_ascii=False, indent=2))
     else:
         print(format_compact_markdown(report))
-    return 0
+    return 1 if (args.errors_only and report["summary"]["hard_errors"] > 0) else 0
 
 
 if __name__ == "__main__":

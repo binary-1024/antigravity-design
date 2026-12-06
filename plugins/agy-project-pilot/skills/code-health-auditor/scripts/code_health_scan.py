@@ -567,11 +567,11 @@ def _print_report(rep: dict[str, Any], errors_only: bool) -> None:
     if s["language_coverage"]:
         print("Languages : " + ", ".join(f"{k}={v['files']}f/{v['loc']:,}L({v['depth']})" for k, v in s["language_coverage"].items()))
     if s["structural_debt_top"] and not errors_only:
-        print("\n[Top Structural Complexity Debt (Cognitive x 90d-Churn — Folded Summary)]\n" + "\n".join(f"  - {d['file']} ({d['code_lines']} LOC | cog={d['max_cognitive']}(nesting) in `{d['top_symbol']}` | churn_90d={d['churn_90d']}(commits) | Ca={d['fan_in']}(dependents))" for d in s["structural_debt_top"]))
+        print("\n[Top Structural Complexity Debt (Python Nesting x 90d-Churn — Folded Summary)]\n" + "\n".join(f"  - {d['file']} ({d['code_lines']} LOC | cog={(str(d['max_cognitive']) + '(py_nesting)') if d['file'].endswith('.py') else 'n/a'} in `{d['top_symbol']}` | churn_90d={d['churn_90d']}(commits) | Ca_trans={d['fan_in']}(dependents))" for d in s["structural_debt_top"]))
     if s["mandatory_deep_read_queue"] and not errors_only:
         print("\n[Mandatory Deep-Read Queue (Core Hubs + Stateful Boundaries — 100% Inspection Required)]")
         for c in s["mandatory_deep_read_queue"]:
-            print(f"  - [{c['channel']}] {c['file']} (prio={c['risk_priority']} | Ca={c['fan_in']}(dependents), Ce={c['fan_out']}(imports), I={c['instability']} | cog={c['max_cognitive']}(nesting), churn={c['churn_90d']}(90d_commits), flags={c['static_flags']})\n      edges: callers={c['callers']} -> callees={c['callees']}" + (f" | co_changed={c['co_changed_with']}" if c["co_changed_with"] else "") + f" | signals={c['signals']}\n      tests: {c['paired_tests']}")
+            print(f"  - [{c['channel']}] {c['file']} (prio={c['risk_priority']} | Ca={c['direct_fan_in']}(direct)/{c['fan_in']}(transitive), Ce={c['fan_out']}(imports), I={c['instability']} | cog={(str(c['max_cognitive']) + '(py_nesting)') if c['file'].endswith('.py') else 'n/a'}, churn={c['churn_90d']}(90d_commits), flags={c['static_flags']})\n      edges: callers={c['callers']} -> callees={c['callees']}" + (f" | co_changed={c['co_changed_with']}" if c["co_changed_with"] else "") + f" | signals={c['signals']}\n      tests: {c['paired_tests']}")
     print(f"\n[Hard Errors] {len(rep['hard_errors'])} deterministic defect(s)." + ("".join(f"\n  [ERROR] ({f['pillar']}/{f['kind']}) {f['file']}:{f['line']} — {f['message']}" for f in rep["hard_errors"])))
     if not errors_only and rep["advisories"]:
         print(f"\n[Advisories] {len(rep['advisories'])} actionable semantic warning(s):" + ("".join(f"\n  [WARN]  ({f['pillar']}/{f['kind']}) {f['file']}:{f['line']} — {f['message']}" for f in rep["advisories"])))

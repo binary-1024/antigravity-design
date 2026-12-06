@@ -29,7 +29,7 @@ Run [agent_data_bench_scan.py](./scripts/agent_data_bench_scan.py) to separate *
 # Full scan (auto-detects contracts, slicers, shell/python writers, data dirs, and benchmarks):
 python3 ~/.agents/skills/agent-data-and-bench-guard/scripts/agent_data_bench_scan.py --root .
 
-# Structured JSON, custom dir names, or strict CI gate (`--errors-only` exits 0 when `hard_errors == 0`):
+# Structured JSON, custom dir names, or strict CI gate (`--errors-only` exits 0 when `hard_errors == 0`, else 1):
 python3 ~/.agents/skills/agent-data-and-bench-guard/scripts/agent_data_bench_scan.py --root . --json
 python3 ~/.agents/skills/agent-data-and-bench-guard/scripts/agent_data_bench_scan.py --root . --mode auto --bench-dirs "<dir1,dir2>" --data-dirs "<dir3>"
 python3 ~/.agents/skills/agent-data-and-bench-guard/scripts/agent_data_bench_scan.py --root . --errors-only
@@ -64,10 +64,10 @@ python3 ~/.agents/skills/agent-data-and-bench-guard/scripts/agent_data_bench_sca
 - **Standard**: Keep Frontmatter **`<= 80` lines**; always pass **`width=4096`** to YAML exporters; quote strings containing `: `, `#`, leading zeros, version numbers, or boolean words.
 
 ### 3 & 3b. Causal Priority Slicing, Explicit Omission Pointers & Envelope Line-Range Sync
-- **Pitfall**: Head-only `lines[:N]` or alphabetical diff caps let `CHANGELOG`/`tests/` or startup `stdout` crowd out `src/` fixes and tail crash/ASan stacks; an outer wrapper claiming `lines="L100-L450"` when the inner slicer stopped at `L299` (`Law 3b`) makes the model believe `L300-L450` is empty.
+- **Pitfall**: Head-only `lines[:N]` or alphabetical diff caps let `CHANGELOG`/`tests/` or startup `stdout` crowd out `src/` fixes and tail crash/ASan stacks; an outer wrapper claiming `lines="L100-L450"` when the inner slicer stopped at `L299` (`Rule 3b`) makes the model believe `L300-L450` is empty.
 - **Standard**:
   - **Diffs & Logs**: Rank **`production src > build/headers > tests/docs`** with `±5` hunk context + enclosing function signature; skip pre-error `stdout` and preserve tail crash/sanitizer/compiler frames.
-  - **Omission, Caps & Envelope Sync (`Law 3b`)**: Keep single-case `.md` views **`<= 36 KB`** and lines **`<= 2,000` chars**; append `... [N lines omitted -> see <path>] ...` whenever anything is cut; set outer wrapper `start_line`/`end_line` to the **actual returned lines**, never the unclamped request.
+  - **Omission, Caps & Envelope Sync (`Rule 3b`)**: Keep single-case `.md` views **`<= 36 KB`** and lines **`<= 2,000` chars**; append `... [N lines omitted -> see <path>] ...` whenever anything is cut; set outer wrapper `start_line`/`end_line` to the **actual returned lines**, never the unclamped request.
 
 ### 4. Dynamic Code Fences (`max(3, k + 1)`) & Binary / Hexdump Noise Guard
 - **Pitfall**: Hardcoded ```` ``` ```` breaks when raw text contains ```` ``` ````; raw binary `.decode(errors="replace")` or multi-KB Base64/Hexdumps waste ~1 token per 2 chars.

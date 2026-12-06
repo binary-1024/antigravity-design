@@ -9,8 +9,8 @@ This directory contains **standalone, cross-agent portable builds** of all skill
 
 | Skill | Domain Source | Capability Summary |
 | :--- | :--- | :--- |
-| [`agent-data-and-bench-guard`](./agent-data-and-bench-guard/SKILL.md) | `agy-agent-guard` | Dual-layer JSONL/Frontmatter data contracts, causal code/log truncation envelopes (`Law 3b`), blind-benchmark anti-leakage projection & symlink safety scanner |
-| [`code-health-auditor`](./code-health-auditor/SKILL.md) | `agy-project-pilot` | Lean `<=600` LOC codebase risk cartographer (`Ca/Ce` topology, Tarjan cycles, `90d churn × cognitive complexity`, `Prod ↔ Test` pairing) + native toolchains + anti-complacency paired semantic audit |
+| [`agent-data-and-bench-guard`](./agent-data-and-bench-guard/SKILL.md) | `agy-agent-guard` | Dual-layer JSONL/Frontmatter data contracts, causal code/log truncation envelopes (`Rule 3b`), blind-benchmark anti-leakage projection & symlink safety scanner |
+| [`code-health-auditor`](./code-health-auditor/SKILL.md) | `agy-project-pilot` | Lean `<=600` LOC codebase risk cartographer (`Ca/Ce` topology, Tarjan cycles, `90d churn × Python nesting complexity`, `Prod ↔ Test` pairing) + native toolchains + anti-complacency paired semantic audit |
 | [`doc-truth-reconciler`](./doc-truth-reconciler/SKILL.md) | `agy-project-pilot` | 5-layer AST/Git code-to-documentation truth scanner (`hard_errors` vs `advisories`), 3-way truth triage & `>40KB` TOC synchronization |
 | [`repo-bootstrap-and-design`](./repo-bootstrap-and-design/SKILL.md) | `agy-project-pilot` | Zero-mutation workspace preflight, lean `<repo>/AGENTS.md` bootstrap, 0-to-1 5-stage system design, UI/visualization craft, `/swarm` slicing & fact-locked RFCs |
 

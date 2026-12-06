@@ -15,7 +15,8 @@ antigravity-design/
 ├── VERSION                                  # 当前语义化版本号（与双插件 plugin.json 严格一致）
 ├── docs/
 │   ├── methodology-and-design-rationale.md  # 十六大工程设计点、演进动机与收敛方法论档案
-│   ├── code-health-methodology.md           # 代码健康度评估第一性原理方法论（结构测绘 × 原生工具链 × 成对语义审计）
+│   ├── code-health-methodology.md           # 代码健康度评估职责分工与度量方法论（结构测绘 × 原生工具链 × 成对语义审计）
+│   ├── theory-and-terminology-guide.md      # 全仓算法不变量、度量公式、理论底座与工程术语全解手册
 │   ├── version-evolution-benchmarks.md      # 历次版本全量量化对比总账
 │   ├── agentic-coding-empirical-report.md   # 194 段跨仓真实会话根因剖析与治理实证报告（历史基线）
 │   └── archive/
@@ -61,7 +62,7 @@ antigravity-design/
     └── post-merge                           # git pull / merge 后自动同步
 ```
 
-- **核心文档导航**：[版本发布日志 (CHANGELOG)](./CHANGELOG.md) · [设计方法论全景档案](./docs/methodology-and-design-rationale.md) · [代码评估第一性原理方法论](./docs/code-health-methodology.md) · [版本演进量化总账](./docs/version-evolution-benchmarks.md) · [评测套件指南](./evals/README.md) · [跨 Agent 便携技能包说明](./skills/README.md)
+- **核心文档导航**：[版本发布日志 (CHANGELOG)](./CHANGELOG.md) · [设计方法论全景档案](./docs/methodology-and-design-rationale.md) · [代码评估度量方法论](./docs/code-health-methodology.md) · [算法公式与术语全解手册](./docs/theory-and-terminology-guide.md) · [版本演进量化总账](./docs/version-evolution-benchmarks.md) · [评测套件指南](./evals/README.md) · [跨 Agent 便携技能包说明](./skills/README.md)
 
 ---
 

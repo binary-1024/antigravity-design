@@ -429,16 +429,18 @@ def run_all_checks() -> dict[str, Any]:
         doc_c = p / "docs" / "04-dev-design.md"
         doc_c.write_text("# Dev Design\n\n## 4. Persistence\n持久化层见 `src/console/workspace_store.py`。\n", encoding="utf-8")
         rc1, out1 = run_py(DOC_SCAN_SCRIPT, "--root", str(p), "--json")
+        rc1_gate, _ = run_py(DOC_SCAN_SCRIPT, "--root", str(p), "--errors-only")
         d1 = json.loads(out1) if rc1 == 0 else {}
-        unbadged_caught = d1.get("summary", {}).get("active_findings") == 1 and d1["findings"][0]["kind"] == "dead_path"
+        unbadged_caught = rc1_gate == 1 and d1.get("summary", {}).get("active_findings") == 1 and d1["findings"][0]["kind"] == "dead_path"
 
         doc_c.write_text(
             "# Dev Design\n\n## 4. Persistence [设计预留 / 待实装]\n持久化层见 `src/console/workspace_store.py`。\n",
             encoding="utf-8",
         )
         rc2, out2 = run_py(DOC_SCAN_SCRIPT, "--root", str(p), "--json")
+        rc2_gate, _ = run_py(DOC_SCAN_SCRIPT, "--root", str(p), "--errors-only")
         d2 = json.loads(out2) if rc2 == 0 else {}
-        badged_exempted = d2.get("summary", {}).get("active_findings") == 0 and d2.get("summary", {}).get("exempted_findings") == 1
+        badged_exempted = rc2_gate == 0 and d2.get("summary", {}).get("active_findings") == 0 and d2.get("summary", {}).get("exempted_findings") == 1
         ok = unbadged_caught and badged_exempted
         record(
             "H12_doc_scan_dead_path_vs_planned_exemption",
@@ -757,6 +759,7 @@ def run_all_checks() -> dict[str, Any]:
         )
 
         rc_dc, out_dc = run_py(DATA_BENCH_SCAN_SCRIPT, "--root", str(p), "--json")
+        rc_dc_gate, _ = run_py(DATA_BENCH_SCAN_SCRIPT, "--root", str(p), "--errors-only")
         d_dc = json.loads(out_dc) if rc_dc == 0 else {}
         all_dc_kinds = {f["kind"] for f in d_dc.get("findings", [])}
         dc_err_kinds = {f["kind"] for f in d_dc.get("findings", []) if f["tier"] == "error"}
@@ -781,7 +784,7 @@ def run_all_checks() -> dict[str, Any]:
             "unstructured_large_md_case_dump",
             "json_multiline_escape_bloat",
         }
-        ok = rc_dc == 0 and expected_dc_errors.issubset(dc_err_kinds) and expected_dc_adv.issubset(all_dc_kinds)
+        ok = rc_dc == 0 and rc_dc_gate == 1 and expected_dc_errors.issubset(dc_err_kinds) and expected_dc_adv.issubset(all_dc_kinds)
         record(
             "H18_data_contract_frontmatter_yaml_and_fence_guard",
             "script_coverage",

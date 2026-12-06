@@ -2,7 +2,8 @@
 
 - **适用版本**：`v0.6.0`（演进轨迹：`v0.0.1` 单技能基线 → `v0.0.2` 定量分流降噪 → `v0.1.0` 实战踩坑沉淀 → `v0.2.0` 全仓文档对账 → `v0.3.0` 提交前自检与顶层评测 → `v0.4.0–0.4.1` 规则去重瘦身与同批顶层校准 → `v0.5.0` 新增 `agent-data-and-bench-guard` 与 8 题全盲评测 → `v0.6.0` 双领域插件拆分、新增 `code-health-auditor` 代码质量评估技能与跨 Agent 便携技能包导出）
 - **实证数据底座**：
-  - 代码健康评估专项第一性原理设计文档：[code-health-methodology.md](./code-health-methodology.md)
+  - 代码健康评估专项职责分工与度量设计文档：[code-health-methodology.md](./code-health-methodology.md)
+  - 全仓算法不变量、公式、理论与术语全解手册：[theory-and-terminology-guide.md](./theory-and-terminology-guide.md)
   - 历次版本全量前后量化对比总账：[version-evolution-benchmarks.md](./version-evolution-benchmarks.md)
   - 离线多栈探测、双插件与便携包同步、文档/数据/代码三大扫描器召回、干净样本零误报对照及本仓自检测试（`35` 项自动化检查，见 [test_plugin_and_scripts.py](../evals/test_plugin_and_scripts.py)）
   - `9` 道中性盲测路径（`ws_01`～`ws_09`）真机沙箱评测体系（见 [evals/README.md](../evals/README.md)、[evals/reports/README.md](../evals/reports/README.md) 与 [v0.6.0-dual-plugin-and-code-health.md](../evals/reports/v0.6.0-dual-plugin-and-code-health.md)）
@@ -223,13 +224,13 @@
 
 ---
 
-#### 设计点 D16：双领域插件拆分、第一性原理代码健康评估（`code-health-auditor`）与跨 Agent 便携技能导出
-- **背景**：随着技能数量从 1 个增长到 4 个，单插件混装「通用软件工程」与「Agent 垂直评测」既受限于插件面板 3 条推荐提示词上限，也让常驻 `rules/AGENTS.md` 因逐个点名子技能逼近 `2,500 B` 红线；同时通用底座仍缺一块按第一性原理评估**业务源码拓扑与单测真实防回归能力**的主力技能，且其他 Agent（Claude Code / Codex / Cursor）用户无法直接使用写死 `~/.gemini/config/plugins/` 路径的技能包。
+#### 设计点 D16：双领域插件拆分、代码拓扑与风险评估（`code-health-auditor`）与跨 Agent 便携技能导出
+- **背景**：随着技能数量从 1 个增长到 4 个，单插件混装「通用软件工程」与「Agent 垂直评测」既受限于插件面板 3 条推荐提示词上限，也让常驻 `rules/AGENTS.md` 因逐个点名子技能逼近 `2,500 B` 红线；同时通用底座仍缺一块系统评估**业务源码拓扑与单测真实防回归能力**的主力技能，且其他 Agent（Claude Code / Codex / Cursor）用户无法直接使用写死 `~/.gemini/config/plugins/` 路径的技能包。
 - **目标与设计**：
   - **目标**：实现「通用工程底座 vs Agent 垂直领域」独立开关与持续演进，以 **`<= 600` 行极简测绘仪 + 宿主原生工具链 + 大模型成对语义推演** 评估代码健康度，并以零重复维护成本同时产出 Antigravity 原生双插件与 `~/.agents/skills/` 跨 Agent 便携包。
   - **机制**：
-    1. **单仓双领域插件**：通用插件 `agy-project-pilot` 收敛为 `repo-bootstrap-and-design` + `code-health-auditor` + `doc-truth-reconciler` 黄金三件套；Agent 专项拆入零常驻规则的 `agy-agent-guard`；常驻 `rules/AGENTS.md` 改为通用按需原则（体积从 `2,454 B` 降至 **`2,271 B`**）；
-    2. **第一性原理代码风险测绘仪（[code_health_scan.py](../plugins/agy-project-pilot/skills/code-health-auditor/scripts/code_health_scan.py)，`<= 600` 行硬预算）**：摒弃在脚本内堆砌多语言细碎正则和逐函数长度刷屏警告的做法，聚焦全局**模块依赖拓扑**（`Ca` 传入耦合 / `Ce` 传出耦合 / `I` 不稳定度 / Tarjan 最短循环依赖环）、**`90 天 Git 修改频次 × Sonar 嵌套认知复杂度`**（折叠 Top-5 结构债与时间共改文件对）、**11 类确定性硬伤兜底**与 **`Prod ↔ Test` 直接结对卡**，生成 **`core_hub` + `stateful_boundary` 双通道强制精读队列**，并以「精确指标 + 直白工程释义」双显格式呈现（详见 [code-health-methodology.md](./code-health-methodology.md) 与 [audit-rubric-and-report.md](../plugins/agy-project-pilot/skills/code-health-auditor/references/audit-rubric-and-report.md)）；
+    1. **单仓双领域插件**：通用插件 `agy-project-pilot` 收敛为 `repo-bootstrap-and-design` + `code-health-auditor` + `doc-truth-reconciler` 黄金三件套；Agent 专项拆入零常驻规则的 `agy-agent-guard`；常驻 `rules/AGENTS.md` 改为通用按需原则（体积从 `2,454 B` 降至 **`2,268 B`**）；
+    2. **轻量代码风险测绘仪（[code_health_scan.py](../plugins/agy-project-pilot/skills/code-health-auditor/scripts/code_health_scan.py)，`<= 600` 行硬预算）**：摒弃在脚本内堆砌多语言细碎正则和逐函数长度刷屏警告的做法，聚焦全局**模块依赖拓扑**（`Ca` 直接/传递传入耦合 / `Ce` 传出耦合 / `I` 不稳定度 / Tarjan 最短循环依赖环）、**`90 天 Git 修改频次 × Python 嵌套认知复杂度`**（折叠 Top-5 结构债与时间共改文件对）、**11 类确定性硬伤兜底**与 **`Prod ↔ Test` 直接结对卡**，生成 **`core_hub` + `stateful_boundary` 双通道强制精读队列**，并以「精确指标 + 直白工程释义」双显格式呈现（详见 [code-health-methodology.md](./code-health-methodology.md) 与 [audit-rubric-and-report.md](../plugins/agy-project-pilot/skills/code-health-auditor/references/audit-rubric-and-report.md)）；
     3. **双产物唯一事实源导出（[build-portable-skills.py](../scripts/build-portable-skills.py)）**：从 `plugins/*` 自动导出顶层 [skills/](../skills/README.md) 便携包并改写通用路径，本机 `sync-global.sh` 仅部署 `plugins/*` 至 `~/.gemini/config/plugins/` 杜绝重复挂载。
 - **实测效果**：全量 `35 / 35 (100.0%)` 确定性检查与 **`9 / 9` 题（`41 / 41, 100.0%`）顶层独立会话全盲评测**一次通过（见 [v0.6.0-dual-plugin-and-code-health.md](../evals/reports/v0.6.0-dual-plugin-and-code-health.md)）——外部真仓实测告警降噪 **`-89.7%`**（`194 -> 20`），三大扫描器本仓自检均为 **`0` 错误、`0` 提示**，干净对照组 `H21` 三扫描器 **`0` 误报**，四技能跨双插件边界 **100% 精准激活零串台**。
 

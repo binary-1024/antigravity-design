@@ -1,8 +1,8 @@
-# 代码健康评估 Skill 第一性原理方法论设计文档（`code-health-auditor`）
+# 代码健康评估 Skill 职责分工与度量方法论设计文档（`code-health-auditor`）
 
 - **所属插件**：[agy-project-pilot](../plugins/agy-project-pilot/README.md)（通用软件工程底座） -> [code-health-auditor](../plugins/agy-project-pilot/skills/code-health-auditor/SKILL.md)
-- **关联总纲**：[设计方法论全景档案](./methodology-and-design-rationale.md)
-- **文档定位**：明确「驱动大模型做代码质量评估的轻量 Skill」与「传统重型静态分析工程项目」的本质边界；系统吸收业界成熟开源代码度量组件的核心思想，基于第一性原理确立 **轻量测绘脚本（`<= 600` 行硬预算） × 宿主原生工具链 × 大模型语义推演** 的三方协同架构。
+- **关联总纲**：[设计方法论全景档案](./methodology-and-design-rationale.md) · [算法公式与术语全解手册](./theory-and-terminology-guide.md)
+- **文档定位**：明确「驱动大模型做代码质量评估的轻量 Skill」与「传统重型静态分析工程项目」的本质边界；系统吸收业界成熟开源代码度量组件的核心思想，按各自比较优势确立 **轻量测绘脚本（`<= 600` 行硬预算） × 宿主原生工具链 × 大模型语义推演** 的三方协同架构。
 
 ---
 
@@ -26,7 +26,7 @@
 
 | 度量流派与代表开源组件 | 它们如何评测与度量代码质量（核心机制） | 我们吸收的精髓（纳入 Skill 闭环） | 我们明确舍弃的部分（不塞进 Skill） |
 | :--- | :--- | :--- | :--- |
-| **1. 架构耦合与依赖拓扑**<br>`import-linter` (Py)<br>`dependency-cruiser` (TS/JS)<br>`ArchUnit` (Java)<br>Robert C. Martin 耦合模型 | 构建全仓模块导入有向图，度量：<br>• **传入耦合 $Ca$（`Fan-in`）**：多少模块依赖它（代表**责任权重与故障爆炸半径**）；<br>• **传出耦合 $Ce$（`Fan-out`）**：它依赖多少外部模块（代表**外部脆弱性**）；<br>• **不稳定性 $I = \frac{Ce}{Ca + Ce}$**：底座模块应满足高 $Ca$、低 $I$（稳定依赖原则），严禁底座反向导入上层交付层（`api/cli/ui`）；<br>• **Tarjan 强连通分量（SCC）**：精确检出任意长度循环依赖。 | **全量吸收至轻量测绘脚本**：<br>大模型逐文件阅读时看不见全局依赖网；用百余行图算法算出每个模块的 `Fan-in` / `Fan-out`、跨层反向依赖与 Tarjan 最短依赖环，精准标出全仓“心脏模块”。 | 自定义架构规则 DSL 配置文件（如 `.importlinter`、复杂正则包契约配置）。 |
+| **1. 架构耦合与依赖拓扑**<br>`import-linter` (Py)<br>`dependency-cruiser` (TS/JS)<br>`ArchUnit` (Java)<br>Robert C. Martin 耦合模型 | 构建全仓模块导入有向图，度量：<br>• **传入耦合 $Ca$（`Fan-in`）**：多少仓内模块依赖它（区分直接导入数 $Ca_{\text{direct}}$ 与全链路传递波及数 $Ca_{\text{trans}}$）；<br>• **传出耦合 $Ce$（`Fan-out`）**：它依赖多少仓内其他生产模块（代表**对内耦合脆弱性**）；<br>• **不稳定性 $I = \frac{Ce}{Ca_{\text{direct}} + Ce}$**：底座模块应满足高 $Ca$、低 $I$（稳定依赖原则），严禁底座反向导入上层交付层（`api/cli/ui`）；<br>• **Tarjan 强连通分量（SCC）**：精确检出任意长度循环依赖。 | **全量吸收至轻量测绘脚本**：<br>大模型逐文件阅读时看不见全局依赖网；用百余行图算法算出每个模块的 `Ca=direct/transitive`、`Ce`、跨层反向依赖与 Tarjan 最短依赖环，精准标出全仓“心脏模块”。 | 自定义架构规则 DSL 配置文件（如 `.importlinter`、复杂正则包契约配置）。 |
 | **2. 演化行为与变更热点**<br>`code-maat` / CodeScene<br>（Adam Tornhill 犯罪现场分析法） | 核心洞察：**复杂的代码只要没人动，就不是紧迫风险；高频修改 × 高复杂度的交集才是事故温床。**<br>• **变更热点（Hotspot）**：统计近期 `git log` 提交修改频次（Revisions / Churn）与代码复杂度的乘积；<br>• **时间耦合（Temporal Coupling）**：挖掘没有直接 `import`、却总在同一笔 Commit 中一起改动的隐式耦合文件对（散弹式修改信号）。 | **轻量吸收（无 Git 自动平滑降级）**：<br>用约 20 行 `git log --no-merges --since=90.days --name-only` 提取近 90 天文件修改频次与高频共改文件对（若目录无 `.git` 则自动降级为纯拓扑复杂度权重），避免“半年没动过的冷门生成大文件霸榜”。 | 多年度全量历史挖掘、作者团队组织网络分析、重型可视化图表渲染。 |
 | **3. 认知复杂度与缺陷分级**<br>SonarQube / SonarSource<br>`Radon` / `Lizard` | 核心洞察：<br>• **认知复杂度（Cognitive Complexity）优于传统圈复杂度**：扁平的 20 个 `if/elif` 或状态分发很容易读；真正摧毁可维护性的是**多层嵌套（每深一层惩罚递增 `+1, +2, +3`）**与控制流折返；<br>• **严格分离 Reliability Bugs 与 Maintainability Smells**：吞异常、资源泄漏、死代码属于运行态缺陷；文件/函数偏长仅属结构可维护性债。 | **吸收“嵌套加权复杂度”与“缺陷/结构债分离”**：<br>用认知嵌套权重评估理解难度；把结构臃肿度折叠成紧凑的 **Top-5 结构债摘要表**，严禁逐函数刷屏报上百条 `[WARN]`。 | 代码格式、命名风格、注释覆盖率、数百条琐碎 Code Smell 规则库。 |
 | **4. 高速语法与模式检查**<br>`Ruff` / `Oxlint`<br>`Semgrep` / `go vet` / `Clippy` | 基于 Rust/Go 高速解析器或语言编译器前端，执行成百上千条单文件 AST 语法、未用变量、常见 Bug 模式（如 `flake8-bugbear`）与类型检查。 | **“外部按需借力 + 极简铁证兜底”**：<br>优先探测并运行环境已安装的 `ruff` / `tsc --noEmit` / `go vet` / `cargo check`；内置脚本只保留 `11` 类 100% 确定性硬伤兜底（含语法/不可达/可变默认或类共享状态/空吞异常/守卫异常放行/异步 `time.sleep` 等运行态硬伤 + 拓扑环与空壳/恒真测试）。 | **彻底放弃在内置 Python 脚本里手搓多语言细碎正则 Linter**。 |
@@ -34,11 +34,11 @@
 
 ---
 
-## 三、第一性原理：三方协同分工与“四做五不做”边界
+## 三、工程职责切分：三方协同分工与“四做五不做”边界
 
 ### 1. 为什么必须按“结构测绘 vs 物理验真 vs 语义推演”切分？
 
-从信息论与认知边界出发，代码评估中的三类参与者有着截然不同的物理长板与短板：
+从三类工具各自的物理长板与短板出发，代码评估中的三类参与者职责应当严格互补：
 
 ```mermaid
 flowchart LR
@@ -94,17 +94,17 @@ flowchart LR
 
 为了彻底解决早期版本中暴露出的**“边缘大文件霸榜、纯业务逻辑核心漏检、单文件孤岛视角、免责声明套话化”**四大痛点，重定义以下四个核心机制：
 
-### 1. 核心模块风险优先级公式（替代“按告警条数排热点”）
+### 1. 核心模块风险优先级经验公式（替代“按告警条数排热点”）
 
-测绘脚本对每个生产模块 $m$ 计算统一的审计优先级得分（所有分项均做对数或上界归一化，防止单一极端大文件吞噬权重）：
+测绘脚本对每个生产模块 $m$ 计算统一的审计优先级经验得分（所有分项均采用对数或经验上界归一化，防止单一极端大文件吞噬权重）：
 
-$$\text{RiskPriority}(m) = \underbrace{(1 + \ln(1 + Ca(m)))}_{\text{拓扑爆炸半径 (Fan-in)}} \times \Big(1 + \underbrace{\widehat{\text{Cog}}(m)}_{\text{认知复杂度}} + \underbrace{\widehat{\text{Churn}}_{90\text{d}}(m)}_{\text{近期变更热度}} + \underbrace{\widehat{\text{Boundary}}(m)}_{\text{状态/并发边界信号}}\Big) \times \underbrace{U(m)}_{\text{测试缺口乘数}}$$
+$$\text{RiskPriority}(m) = \underbrace{(1 + \ln(1 + Ca_{\text{trans}}(m)))}_{\text{拓扑爆炸半径 (传递 Fan-in)}} \times \Big(1 + \underbrace{\widehat{\text{Cog}}(m)}_{\text{Python 嵌套复杂度}} + \underbrace{\widehat{\text{Churn}}_{90\text{d}}(m)}_{\text{近期变更热度}} + \underbrace{\widehat{\text{Boundary}}(m)}_{\text{状态/并发边界信号}}\Big) \times \underbrace{U(m)}_{\text{测试缺口乘数}}$$
 
-- **$Ca(m)$（传入耦合 `Fan-in`）**：全仓直接或间接依赖 $m$ 的生产模块数。即使一个核心协议/结算模块只有 100 行且 `0` 静态警告，只要全仓 30 个文件依赖它，它的基础权重天然排在前列；
-- **$\widehat{\text{Cog}}(m)$（归一化峰值认知复杂度）**：按控制流嵌套深度加权的函数认知复杂度（扁平分支 `+1`，每深一层嵌套额外 `+depth`），精准反映人类与模型的阅读出错率；
-- **$\widehat{\text{Churn}}_{90\text{d}}(m)$（近 90 天 Git 变更热度）**：近 90 天涉及该文件的非合并提交次数对数归一化值；当目录非 Git 仓库时自动置 `0`，平滑退化为纯静态拓扑评估；
-- **$\widehat{\text{Boundary}}(m)$（状态与系统边界信号）**：模块内是否涉及线程/协程原语、锁、子进程、网络/文件写操作或鉴权判定；
-- **$U(m)$（测试保护缺口乘数）**：未被任何测试触达（`UNREACHABLE`）时取 `1.6`，仅通过上层模块间接覆盖而无直接导入测试（`INDIRECT_ONLY`）时取 `1.25`，有专属直接导入单测时取 `1.0`。
+- **$Ca_{\text{trans}}(m)$（传递传入耦合）**：全仓直接或间接依赖 $m$ 的生产模块总数（报告中同时打印 `Ca=direct/transitive`，其中不稳定性 $I$ 按直接依赖数 $Ca_{\text{direct}}$ 计算）。即使一个核心结算模块只有 100 行且 `0` 静态警告，只要全仓 30 个文件波及它，基础权重天然排在前列；
+- **$\widehat{\text{Cog}}(m) = \min(\text{cog}/25, 3.0)$（Python AST 归一化嵌套认知复杂度）**：按控制流嵌套深度加权的函数复杂度（扁平分支 `+1`，每深一层嵌套额外 `+depth`；非 Python 文件标 `n/a` 并取 `0`，交由原生工具与模型精读）；
+- **$\widehat{\text{Churn}}_{90\text{d}}(m) = \ln(1 + \text{churn}_{90\text{d}})$（近 90 天 Git 变更热度）**：近 90 天涉及该文件的非合并提交次数对数；当目录非 Git 仓库时自动置 `0`，平滑退化为纯静态拓扑评估；
+- **$\widehat{\text{Boundary}}(m) = \min(0.35 \cdot |\text{sigs}|, 2.0)$（状态与系统边界信号）**：模块内涉及线程/协程原语、锁、子进程、网络/文件写操作或鉴权判定的信号标签数；
+- **$U(m)$（测试保护缺口经验乘数）**：未被任何测试触达（`UNREACHABLE`）时取 `1.6`，仅通过上层模块间接覆盖而无直接导入测试（`INDIRECT_ONLY`）时取 `1.25`，有专属直接导入单测时取 `1.0`。
 
 **实证校准对比**：在 `security-guard` 真仓中，6,164 行但极少改动且低扇入的边缘插件 `java_plugin.py` 不再因“函数多”霸占头名；而被多处核心流程调用、含复杂容器生命周期与锁管理的 `docker_sandbox.py` 与核心编排器自动浮出水面。
 

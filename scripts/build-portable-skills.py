@@ -46,7 +46,7 @@ SKILL_CAPABILITY_SUMMARIES = {
         "0-to-1 5-stage system design, UI/visualization craft, `/swarm` slicing & fact-locked RFCs"
     ),
     "code-health-auditor": (
-        "Lean `<=600` LOC codebase risk cartographer (`Ca/Ce` topology, Tarjan cycles, `90d churn × cognitive complexity`, "
+        "Lean `<=600` LOC codebase risk cartographer (`Ca/Ce` topology, Tarjan cycles, `90d churn × Python nesting complexity`, "
         "`Prod ↔ Test` pairing) + native toolchains + anti-complacency paired semantic audit"
     ),
     "doc-truth-reconciler": (
@@ -54,7 +54,7 @@ SKILL_CAPABILITY_SUMMARIES = {
         "3-way truth triage & `>40KB` TOC synchronization"
     ),
     "agent-data-and-bench-guard": (
-        "Dual-layer JSONL/Frontmatter data contracts, causal code/log truncation envelopes (`Law 3b`), "
+        "Dual-layer JSONL/Frontmatter data contracts, causal code/log truncation envelopes (`Rule 3b`), "
         "blind-benchmark anti-leakage projection & symlink safety scanner"
     ),
 }
