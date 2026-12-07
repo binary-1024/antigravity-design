@@ -8,6 +8,7 @@ description: >-
   roadmap / `STATUS.md` drift before next-step planning, closing out a milestone,
   or onboarding an existing repository's docs (`reconcile stale docs`, `doc GC`, `audit doc drift`).
   Do NOT activate for trivial 1-file code edits, initial feature ambiguity clarification,
+  1-to-N methodology or problem-class bug remediation design (use `systemic-design-and-remediation`),
   source-code quality / test effectiveness audits (use `code-health-auditor`),
   or Agent dataset/slicer/blind-benchmark audits (use `agent-data-and-bench-guard`).
 ---

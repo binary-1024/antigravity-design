@@ -5,13 +5,14 @@ description: >-
   bootstrapping, 0-to-1 5-stage system design, post-feature differential review,
   product-grade UI / interactive visualizations, multi-worker `/swarm` planning,
   and large multi-source (3+ files or 3,000+ words) technical RFCs (项目环境探针与
-  AGENTS.md 初始化、0到1五阶段架构设计、前端可视化规范、Swarm 分工编排与长篇技术方案).
-  Activate ONLY when bootstrapping a repository (`AGENTS.md` / preflight check),
-  starting a 0-to-1 5-stage system design or post-feature diff check, designing UI /
+  AGENTS.md 初始化、初始化新仓库、从零设计项目结构、0到1五阶段架构设计、前端可视化规范、Swarm 分工编排与长篇技术方案).
+  Activate ONLY when bootstrapping or initializing a repository (`git` / `AGENTS.md` / preflight check),
+  starting a 0-to-1 system or 5-stage design or post-feature diff check, designing UI /
   visualizations, planning swarms, or authoring large multi-source RFCs.
   Do NOT activate for trivial edits, initial ambiguity clarification, short single-file
-  specs, general Antigravity CLI/IDE help, or full-repo code quality evaluation
-  (use `code-health-auditor` for codebase evaluation).
+  specs, general Antigravity CLI/IDE help, 1-to-N methodology or problem-class bug
+  remediation design (use `systemic-design-and-remediation`), or full-repo code quality
+  evaluation (use `code-health-auditor` for codebase evaluation).
 ---
 
 # Repo Bootstrap & Design Workflows (`repo-bootstrap-and-design`)
@@ -45,7 +46,7 @@ Run these zero-dependency scripts **ONLY** when explicitly bootstrapping a repos
 
 ## 2. Specialized Workflow Runbooks (Strict On-Demand Gate)
 
-Load at most the single runbook matching the active task (for Antigravity product/CLI docs use built-in `antigravity-guide`; for customization precedence use built-in `agy-customizations`; for codebase architecture/reliability/test evaluation use `code-health-auditor`; for full-repo doc GC use `doc-truth-reconciler`; for Agent case/data contracts or blind benchmarks use `agent-data-and-bench-guard`):
+Load at most the single runbook matching the active task (for Antigravity product/CLI docs use built-in `antigravity-guide`; for customization precedence use built-in `agy-customizations`; for 1-to-N methodology, mechanism, or problem-class root-cause remediation design use `systemic-design-and-remediation`; for codebase architecture/reliability/test evaluation use `code-health-auditor`; for full-repo doc GC use `doc-truth-reconciler`; for Agent case/data contracts or blind benchmarks use `agent-data-and-bench-guard`):
 
 - **Read [5-Stage Architecture Sync & Delta QA](./references/architecture-sync-and-delta-qa.md) ONLY when** kicking off a 0-to-1 multi-stage system (`docs/design/01..05`), recording systemic root-cause & pre-commit risk ADRs, or running a post-feature differential review.
 - **Read [Product UI & Visualization Craft](./references/ui-and-visual-craft.md) ONLY when** designing frontend pages, high-cardinality/deep-graph visualizations, interactive HTML widgets, or Figma layouts.

@@ -18,8 +18,10 @@ __pycache__/
 *.swo
 *~
 
-# Ephemeral evaluation sandboxes & local run ledgers
+# Ephemeral evaluation sandboxes, local run ledgers & daily telemetry outputs
 evals/.runs/
 evals/_runs/
 evals/.run_ledgers/
+reports/daily/
+
 

@@ -1,4 +1,4 @@
-# Portable Agent Skills Distribution (`~/.agents/skills/` Compatible · v0.6.0)
+# Portable Agent Skills Distribution (`~/.agents/skills/` Compatible · v0.7.0)
 
 This directory contains **standalone, cross-agent portable builds** of all skills maintained in [`plugins/`](../plugins), exported automatically by [`scripts/build-portable-skills.py`](../scripts/build-portable-skills.py) for external coding agents (**Claude Code**, **Codex**, **Cursor**, **Gemini CLI**, **Windsurf**, **OpenCode**) and the `npx skills` ecosystem. See [`CHANGELOG.md`](../CHANGELOG.md) for release history.
 
@@ -13,6 +13,7 @@ This directory contains **standalone, cross-agent portable builds** of all skill
 | [`code-health-auditor`](./code-health-auditor/SKILL.md) | `agy-project-pilot` | Lean `<=600` LOC codebase risk cartographer (`Ca/Ce` topology, Tarjan cycles, `90d churn × Python nesting complexity`, `Prod ↔ Test` pairing) + native toolchains + anti-complacency paired semantic audit |
 | [`doc-truth-reconciler`](./doc-truth-reconciler/SKILL.md) | `agy-project-pilot` | 5-layer AST/Git code-to-documentation truth scanner (`hard_errors` vs `advisories`), 3-way truth triage & `>40KB` TOC synchronization |
 | [`repo-bootstrap-and-design`](./repo-bootstrap-and-design/SKILL.md) | `agy-project-pilot` | Zero-mutation workspace preflight, lean `<repo>/AGENTS.md` bootstrap, 0-to-1 5-stage system design, UI/visualization craft, `/swarm` slicing & fact-locked RFCs |
+| [`systemic-design-and-remediation`](./systemic-design-and-remediation/SKILL.md) | `agy-project-pilot` | 6-Gate first-principles methodology design, 1-to-N solution architecture, and problem-class root-cause remediation (source-invariant localization, homologous sweep, Two-Tier Determinism & 3D verification) |
 
 ## Optional Installation for Other Agents
 

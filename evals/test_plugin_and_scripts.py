@@ -29,6 +29,7 @@ AGENT_GUARD_PLUGIN_DIR = REPO_ROOT / "plugins" / "agy-agent-guard"
 PORTABLE_SKILLS_DIR = REPO_ROOT / "skills"
 
 SKILL_DIR = PLUGIN_DIR / "skills" / "repo-bootstrap-and-design"
+SYSTEMIC_DESIGN_SKILL_DIR = PLUGIN_DIR / "skills" / "systemic-design-and-remediation"
 CODE_AUDIT_SKILL_DIR = PLUGIN_DIR / "skills" / "code-health-auditor"
 RECONCILER_SKILL_DIR = PLUGIN_DIR / "skills" / "doc-truth-reconciler"
 DATA_BENCH_SKILL_DIR = AGENT_GUARD_PLUGIN_DIR / "skills" / "agent-data-and-bench-guard"
@@ -39,6 +40,8 @@ CODE_HEALTH_SCAN_SCRIPT = CODE_AUDIT_SKILL_DIR / "scripts" / "code_health_scan.p
 DOC_SCAN_SCRIPT = RECONCILER_SKILL_DIR / "scripts" / "doc_truth_scan.py"
 DATA_BENCH_SCAN_SCRIPT = DATA_BENCH_SKILL_DIR / "scripts" / "agent_data_bench_scan.py"
 BUILD_PORTABLE_SCRIPT = REPO_ROOT / "scripts" / "build-portable-skills.py"
+DAILY_RETRO_SKILL_DIR = REPO_ROOT / "ops" / "skills" / "agent-daily-retrospective"
+DAILY_TELEMETRY_SCRIPT = DAILY_RETRO_SKILL_DIR / "scripts" / "daily_agent_telemetry.py"
 
 ALLOWED_PLUGIN_JSON_KEYS = {
     "name",
@@ -123,7 +126,13 @@ def run_all_checks() -> dict[str, Any]:
     rules_bytes = len(rules_text.encode("utf-8"))
     has_frontmatter = rules_text.lstrip().startswith("---")
     decoupled_skill_list = not any(
-        s in rules_text for s in ("doc-truth-reconciler", "agent-data-and-bench-guard", "code-health-auditor")
+        s in rules_text
+        for s in (
+            "doc-truth-reconciler",
+            "agent-data-and-bench-guard",
+            "code-health-auditor",
+            "systemic-design-and-remediation",
+        )
     )
     a2_ok = (not has_frontmatter) and (rules_bytes <= 2500) and decoupled_skill_list
     record(
@@ -133,9 +142,14 @@ def run_all_checks() -> dict[str, Any]:
         f"bytes={rules_bytes} (target <=2500B, hard cap 24000B), has_frontmatter={has_frontmatter}, decoupled_skill_list={decoupled_skill_list}",
     )
 
-    # --- A3: SKILL.md frontmatter & relative link integrity across all 4 skills in both plugins ---
+    # --- A3: SKILL.md frontmatter & relative link integrity across all 5 skills in both plugins ---
     skill_md = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
-    expected_pilot_skills = {"repo-bootstrap-and-design", "code-health-auditor", "doc-truth-reconciler"}
+    expected_pilot_skills = {
+        "repo-bootstrap-and-design",
+        "systemic-design-and-remediation",
+        "code-health-auditor",
+        "doc-truth-reconciler",
+    }
     expected_guard_skills = {"agent-data-and-bench-guard"}
     pilot_skill_dirs = sorted(d for d in (PLUGIN_DIR / "skills").glob("*") if d.is_dir())
     guard_skill_dirs = sorted(d for d in (AGENT_GUARD_PLUGIN_DIR / "skills").glob("*") if d.is_dir())
@@ -276,7 +290,13 @@ def run_all_checks() -> dict[str, Any]:
     all_skills_trigger_gated = all(
         ("ONLY when" in (sdir / "SKILL.md").read_text(encoding="utf-8"))
         and ("Do NOT activate" in (sdir / "SKILL.md").read_text(encoding="utf-8"))
-        for sdir in (SKILL_DIR, CODE_AUDIT_SKILL_DIR, RECONCILER_SKILL_DIR, DATA_BENCH_SKILL_DIR)
+        for sdir in (
+            SKILL_DIR,
+            SYSTEMIC_DESIGN_SKILL_DIR,
+            CODE_AUDIT_SKILL_DIR,
+            RECONCILER_SKILL_DIR,
+            DATA_BENCH_SKILL_DIR,
+        )
     )
     ui_md = (SKILL_DIR / "references" / "ui-and-visual-craft.md").read_text(encoding="utf-8")
     swarm_md = (SKILL_DIR / "references" / "swarm-and-subagents-playbook.md").read_text(encoding="utf-8")
@@ -1105,6 +1125,12 @@ def run_all_checks() -> dict[str, Any]:
                     },
                     {
                         "name": "read_file",
+                        "args": {
+                            "Path": "/Users/demo/.gemini/config/plugins/agy-project-pilot/skills/systemic-design-and-remediation/SKILL.md"
+                        },
+                    },
+                    {
+                        "name": "read_file",
                         "args": {"Path": "/workspace/target-repo/plugins/foo/SKILL.md"},
                     },
                     {
@@ -1150,7 +1176,9 @@ def run_all_checks() -> dict[str, Any]:
             and d_tx.get("transcript_path", "").endswith("transcript_full.jsonl")
             and pt_tx.get("data_bench_guard_skill_activated") is True
             and pt_tx.get("code_auditor_skill_activated") is True
-            and pt_tx.get("all_skills_read") == ["agent-data-and-bench-guard", "code-health-auditor"]
+            and pt_tx.get("systemic_design_skill_activated") is True
+            and pt_tx.get("all_skills_read")
+            == ["agent-data-and-bench-guard", "code-health-auditor", "systemic-design-and-remediation"]
             and pt_tx.get("workspace_skills_inspected") == ["foo"]
             and pt_tx.get("helper_scripts_run") == ["agent_data_bench_scan.py", "code_health_scan.py"]
             and ce_tx.get("python_dash_c_count") == 1
@@ -1519,6 +1547,7 @@ def run_all_checks() -> dict[str, Any]:
     rc_pb, out_pb = run_py(BUILD_PORTABLE_SCRIPT, "--check")
     expected_portable_skills = {
         "repo-bootstrap-and-design",
+        "systemic-design-and-remediation",
         "code-health-auditor",
         "doc-truth-reconciler",
         "agent-data-and-bench-guard",
@@ -1543,6 +1572,242 @@ def run_all_checks() -> dict[str, Any]:
         s10_ok,
         f"parity_rc={rc_pb}, skills={sorted(actual_portable_skills)}, portable_paths={portable_paths_clean}, sync_isolated={host_isolated}",
     )
+
+    # --- S11: `systemic-design-and-remediation` 6-Gate protocol, anti-bandaid archetypes & always-on micro-gate ---
+    sys_md_path = SYSTEMIC_DESIGN_SKILL_DIR / "SKILL.md"
+    sys_ref_path = SYSTEMIC_DESIGN_SKILL_DIR / "references" / "anti-bandaid-patterns-and-cases.md"
+    sys_md = sys_md_path.read_text(encoding="utf-8") if sys_md_path.is_file() else ""
+    sys_ref = sys_ref_path.read_text(encoding="utf-8") if sys_ref_path.is_file() else ""
+    core_anti_pointfix_ok = all(
+        kw in rules_text
+        for kw in (
+            "fix the problem class",
+            "fix producer/contract invariants",
+            "sweep homologous siblings",
+            "<100%",
+            "advisory",
+        )
+    )
+    six_gates_ok = all(
+        f"### Gate {idx}:" in sys_md for idx in range(1, 7)
+    ) and all(
+        kw in sys_md
+        for kw in (
+            "Speculative Over-Engineering",
+            "Mandatory Homologous & Symmetric Sweep",
+            "Two-Tier Determinism & Anti-Cliff Law",
+            "Three-Dimensional Equivalence-Class Verification Matrix",
+            "ONLY when",
+        )
+    )
+    six_archetypes_ok = sys_ref_path.is_file() and all(
+        f"### Archetype {idx}:" in sys_ref for idx in range(1, 7)
+    ) and ("Five-Question Red-Team Self-Falsification Test" in sys_ref)
+    s11_ok = core_anti_pointfix_ok and six_gates_ok and six_archetypes_ok
+    record(
+        "S11_systemic_design_6_gate_and_anti_bandaid_invariants",
+        "static_quality",
+        s11_ok,
+        f"core_micro_gate={core_anti_pointfix_ok}, six_gates={six_gates_ok}, six_archetypes={six_archetypes_ok}",
+    )
+
+    # --- H26: Workspace-scoped `agent-daily-retrospective` incremental watermark, subagent tree & badcase slicer ---
+    ws_skills_cfg = REPO_ROOT / ".agents" / "skills.json"
+    ws_cfg_data = json.loads(ws_skills_cfg.read_text(encoding="utf-8")) if ws_skills_cfg.is_file() else {}
+    ws_entries = [e.get("path") for e in ws_cfg_data.get("entries", []) if isinstance(e, dict)]
+    retro_md = (DAILY_RETRO_SKILL_DIR / "SKILL.md").read_text(encoding="utf-8") if (DAILY_RETRO_SKILL_DIR / "SKILL.md").is_file() else ""
+    retro_ref_ok = (DAILY_RETRO_SKILL_DIR / "references" / "diagnostic-rubric.md").is_file()
+    retro_manifest_ok = (
+        "ops/skills" in ws_entries
+        and "name: agent-daily-retrospective" in retro_md
+        and "reports/daily" in retro_md
+        and retro_ref_ok
+        and "agent-daily-retrospective" not in actual_skill_names
+        and "agent-daily-retrospective" not in actual_portable_skills
+    )
+    with tempfile.TemporaryDirectory(prefix="agy_eval_daily_retro_") as tmp:
+        base = Path(tmp)
+        brain = base / "brain"
+        proj_a = base / "proj_a"
+        (proj_a / ".git").mkdir(parents=True)
+        target_py = proj_a / "src" / "parser.py"
+        target_py.parent.mkdir(parents=True)
+        target_py.write_text("x = 1\n", encoding="utf-8")
+        out_reports = proj_a / "reports" / "daily"
+
+        parent_logs = brain / "conv-parent-01" / ".system_generated" / "logs"
+        child_logs = brain / "conv-sub-01" / ".system_generated" / "logs"
+        parent_logs.mkdir(parents=True)
+        child_logs.mkdir(parents=True)
+
+        edit_calls = [{"name": "edit_file", "args": {"Path": json.dumps(str(target_py))}} for _ in range(4)]
+        parent_events = [
+            {
+                "step_index": 0,
+                "type": "USER_INPUT",
+                "created_at": "2026-12-07T01:00:00Z",
+                "content": "<USER_REQUEST>\n修复 parser 解析问题\n</USER_REQUEST>",
+            },
+            {
+                "step_index": 1,
+                "type": "PLANNER_RESPONSE",
+                "created_at": "2026-12-07T01:02:00Z",
+                "input_tokens": 2000,
+                "cache_read_tokens": 18000,
+                "output_tokens": 600,
+                "content": "Applying quick patch to parser.py",
+                "tool_calls": [
+                    *edit_calls,
+                    {"name": "run_command", "args": {"CommandLine": json.dumps("python3 -c 'import sys'")}},
+                    {"name": "invoke_subagent", "args": {"TypeName": json.dumps("self"), "Role": json.dumps("Helper")}},
+                ],
+            },
+            {
+                "step_index": 2,
+                "type": "GENERIC",
+                "created_at": "2026-12-07T01:02:05Z",
+                "content": "Command exited with code 0.\n",
+            },
+            {
+                "step_index": 99,
+                "type": "GENERIC",
+                "created_at": "2026-12-07T01:02:07Z",
+                "content": "Showing lines 1-10 of 10\n1: Command exited with code 127.\n2: Operation not permitted\n",
+            },
+            {
+                "step_index": 3,
+                "type": "GENERIC",
+                "created_at": "2026-12-07T01:02:10Z",
+                "content": (
+                    "Created the following subagent:\n"
+                    + json.dumps(
+                        {
+                            "conversationId": "conv-sub-01",
+                            "workspaceUris": [f"file://{proj_a}"],
+                        }
+                    )
+                    + "\nThe subagent will send you a message."
+                ),
+            },
+            {
+                "step_index": 4,
+                "type": "USER_INPUT",
+                "created_at": "2026-12-07T01:10:00Z",
+                "content": (
+                    "<CONTEXT_SUMMARY>Historical note mentioning revert and 单点修 and 不对.</CONTEXT_SUMMARY>"
+                    "<USER_REQUEST>继续看测试结果</USER_REQUEST>"
+                ),
+            },
+            {
+                "step_index": 5,
+                "type": "USER_INPUT",
+                "created_at": "2026-12-07T01:15:00Z",
+                "content": "<USER_REQUEST>不对，别改这个文件了，又在打地鼠小修小补</USER_REQUEST>",
+            },
+        ]
+        child_events = [
+            {
+                "step_index": 0,
+                "type": "PLANNER_RESPONSE",
+                "created_at": "2026-12-07T01:03:00Z",
+                "input_tokens": 1000,
+                "cache_read_tokens": 9000,
+                "output_tokens": 300,
+                "tool_calls": [
+                    {"name": "run_command", "args": {"CommandLine": json.dumps(".venv/bin/pytest")}},
+                    {"name": "run_command", "args": {"CommandLine": json.dumps("sh -c .venv/bin/pytest")}},
+                ],
+            },
+            {
+                "step_index": 1,
+                "type": "GENERIC",
+                "created_at": "2026-12-07T01:03:05Z",
+                "content": "Command exited with code 127.\nCommand output:\nOperation not permitted",
+            },
+            {
+                "step_index": 2,
+                "type": "GENERIC",
+                "created_at": "2026-12-07T01:03:09Z",
+                "content": "Command exited with code 1.\nCommand output:\nPermissionError: [Errno 1] Operation not permitted",
+            },
+        ]
+        parent_tpath = parent_logs / "transcript.jsonl"
+        child_tpath = child_logs / "transcript.jsonl"
+        parent_tpath.write_text("\n".join(json.dumps(e, ensure_ascii=False) for e in parent_events) + "\n", encoding="utf-8")
+        child_tpath.write_text("\n".join(json.dumps(e, ensure_ascii=False) for e in child_events) + "\n", encoding="utf-8")
+
+        rc_r1, out_r1 = run_py(
+            DAILY_TELEMETRY_SCRIPT,
+            "--brain-dir",
+            str(brain),
+            "--output-dir",
+            str(out_reports),
+            "--since-last-run",
+            "--now",
+            "2026-12-07T02:00:00Z",
+            "--write-digest",
+            "--update-watermark",
+            "--json",
+        )
+        d_r1 = json.loads(out_r1) if rc_r1 == 0 and out_r1.strip() else {}
+        s_r1 = d_r1.get("summary", {})
+        sl_r1 = d_r1.get("badcase_slices", {})
+
+        # Append one clean post-watermark turn and verify incremental catch-up + delta
+        with parent_tpath.open("a", encoding="utf-8") as fh:
+            fh.write(
+                json.dumps(
+                    {
+                        "step_index": 6,
+                        "type": "USER_INPUT",
+                        "created_at": "2026-12-07T03:00:00Z",
+                        "content": "<USER_REQUEST>补充一行注释</USER_REQUEST>",
+                    },
+                    ensure_ascii=False,
+                )
+                + "\n"
+            )
+        rc_r2, out_r2 = run_py(
+            DAILY_TELEMETRY_SCRIPT,
+            "--brain-dir",
+            str(brain),
+            "--output-dir",
+            str(out_reports),
+            "--since-last-run",
+            "--now",
+            "2026-12-07T04:00:00Z",
+            "--json",
+        )
+        d_r2 = json.loads(out_r2) if rc_r2 == 0 and out_r2.strip() else {}
+        s_r2 = d_r2.get("summary", {})
+
+        h26_ok = (
+            retro_manifest_ok
+            and rc_r1 == 0
+            and s_r1.get("top_level_conversations") == 1
+            and s_r1.get("active_subagent_transcripts") == 1
+            and s_r1.get("steering", {}).get("user_corrections") == 1
+            and len(sl_r1.get("same_file_churn_hotspots", [])) == 1
+            and s_r1.get("commands", {}).get("eperm_retry_violation_sessions") == 1
+            and s_r1.get("commands", {}).get("python_dash_c_violations") == 1
+            and (out_reports / ".telemetry_watermark.json").is_file()
+            and (out_reports / ".telemetry_digest_2026-12-07.json").is_file()
+            and rc_r2 == 0
+            and d_r2.get("window", {}).get("mode") == "watermark_incremental"
+            and s_r2.get("user_turns") == 1
+            and s_r2.get("steering", {}).get("user_corrections") == 0
+            and s_r2.get("delta_vs_previous_run", {}).get("user_corrections_delta") == -1
+        )
+        record(
+            "H26_daily_agent_telemetry_watermark_tree_and_badcase_slicer",
+            "script_coverage",
+            h26_ok,
+            (
+                f"ws_manifest={retro_manifest_ok}, tree=1+1({s_r1.get('top_level_conversations')}+{s_r1.get('active_subagent_transcripts')}), "
+                f"corr={s_r1.get('steering', {}).get('user_corrections')}, churn={len(sl_r1.get('same_file_churn_hotspots', []))}, "
+                f"inc_mode={d_r2.get('window', {}).get('mode')}, inc_turns={s_r2.get('user_turns')}"
+            ),
+        )
 
     # --- S07: Self-dogfooding gate on `antigravity-design` repository itself ---
     rc_self, out_self = run_py(DOC_SCAN_SCRIPT, "--root", str(REPO_ROOT), "--json")

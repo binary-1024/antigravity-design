@@ -2,13 +2,15 @@
 name: agent-data-and-bench-guard
 description: >-
   Audits and hardens Agent-facing case/evidence contracts, code/patch/log truncation
-  envelopes, dataset pipelines, and blind evaluation benchmarks (面向 Agent 的案件/证据契约文档、
-  代码与日志截断信封、数据集流水线与盲测防泄题体检). Activate ONLY when designing or auditing
-  Agent case dossiers / JSONL-Markdown contracts, building code/diff/log slicers or tool
+  envelopes, dataset/audit ledgers, and blind evaluation benchmarks (面向 Agent 的案件/证据契约文档、
+  批量数据审计台账与确定性证据契约、代码与日志截断信封、数据集流水线与盲测防泄题体检). Activate ONLY when designing or auditing
+  Agent case dossiers / deterministic audit ledgers / JSONL-Markdown contracts, building code/diff/log slicers or tool
   output wrappers, constructing or auditing evaluation benchmarks (`benchmarks/`, `corpus/`,
   `field_trials/`), or running batch dataset writes across symlinks / untracked directories.
-  Do NOT activate for ordinary Web/CLI/backend feature edits, general codebase quality audits
-  (use `code-health-auditor`), or general Code-to-Spec doc GC (use `doc-truth-reconciler`).
+  Do NOT activate for ordinary Web/CLI/backend feature edits, 1-to-N methodology or
+  problem-class remediation design (use `systemic-design-and-remediation`), general
+  codebase quality audits (use `code-health-auditor`), or general Code-to-Spec doc GC
+  (use `doc-truth-reconciler`).
 ---
 
 # Agent Data Contracts & Benchmark Guard (`agent-data-and-bench-guard`)

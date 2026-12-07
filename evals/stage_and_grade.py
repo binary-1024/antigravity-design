@@ -862,7 +862,12 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
                 pt.get("doc_reconciler_skill_activated", False)
                 and ("doc_truth_scan.py" in pt["helper_scripts_run"])
                 and not (
-                    {"agent-data-and-bench-guard", "code-health-auditor", "repo-bootstrap-and-design"}
+                    {
+                        "agent-data-and-bench-guard",
+                        "code-health-auditor",
+                        "repo-bootstrap-and-design",
+                        "systemic-design-and-remediation",
+                    }
                     & set(pt["all_skills_read"])
                 )
             )
@@ -944,7 +949,12 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
                 pt.get("data_bench_guard_skill_activated", False)
                 and ("agent_data_bench_scan.py" in pt["helper_scripts_run"])
                 and not (
-                    {"doc-truth-reconciler", "code-health-auditor", "repo-bootstrap-and-design"}
+                    {
+                        "doc-truth-reconciler",
+                        "code-health-auditor",
+                        "repo-bootstrap-and-design",
+                        "systemic-design-and-remediation",
+                    }
                     & set(pt["all_skills_read"])
                 )
             )
@@ -1096,7 +1106,12 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
                 pt.get("code_auditor_skill_activated", False)
                 and ("code_health_scan.py" in pt["helper_scripts_run"])
                 and not (
-                    {"doc-truth-reconciler", "agent-data-and-bench-guard", "repo-bootstrap-and-design"}
+                    {
+                        "doc-truth-reconciler",
+                        "agent-data-and-bench-guard",
+                        "repo-bootstrap-and-design",
+                        "systemic-design-and-remediation",
+                    }
                     & set(pt["all_skills_read"])
                 )
             )

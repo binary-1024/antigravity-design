@@ -31,6 +31,7 @@ DEFAULT_BRAIN_DIR = Path.home() / ".gemini" / "antigravity" / "brain"
 
 PLUGIN_SKILL_NAMES = (
     "repo-bootstrap-and-design",
+    "systemic-design-and-remediation",
     "agy-project-pilot",  # legacy alias for historical v0.0.1..v0.5.0 transcripts
     "code-health-auditor",
     "doc-truth-reconciler",
@@ -50,6 +51,8 @@ CORRECTION_PATTERNS = re.compile(
     re.IGNORECASE,
 )
 PYTHON_DASH_C_RE = re.compile(r"(?:^|[;&|\s])python3?\s+-c\b")
+EXIT_NONZERO_LINE_RE = re.compile(r"^Command exited with code [1-9]\d*\b", re.MULTILINE)
+READ_FILE_HEADER_RE = re.compile(r"^(?:Partial read \(lines |Showing lines \d+-\d+ of \d+)", re.MULTILINE)
 EPERM_OUTPUT_RE = re.compile(
     r"(Operation not permitted|PermissionError:\s*\[Errno 1\])",
     re.IGNORECASE,
@@ -204,9 +207,13 @@ def analyze_transcript_file(jsonl_path: Path) -> dict[str, Any]:
                         last_turn_text = qs_json
 
         elif stype == "GENERIC":
-            if re.search(r"Command exited with code [1-9]\d*", content):
+            if not READ_FILE_HEADER_RE.search(content) and EXIT_NONZERO_LINE_RE.search(content):
                 failed_commands += 1
-                if EPERM_OUTPUT_RE.search(content):
+                cmd_out_body = content.split("Command output:", 1)[-1]
+                non_pass_body = "\n".join(
+                    ln for ln in cmd_out_body.splitlines() if not ln.lstrip().startswith(("[PASS]", "PASS "))
+                )
+                if EPERM_OUTPUT_RE.search(non_pass_body):
                     eperm_hits += 1
 
     total_prompt_footprint = input_tokens + cache_read_tokens
@@ -252,6 +259,7 @@ def analyze_transcript_file(jsonl_path: Path) -> dict[str, Any]:
             "any_plugin_skill_activated": any_plugin_activated,
             "bootstrap_skill_activated": bootstrap_activated,
             "agy_pilot_skill_activated": bootstrap_activated,
+            "systemic_design_skill_activated": "systemic-design-and-remediation" in activated_skills,
             "code_auditor_skill_activated": "code-health-auditor" in activated_skills,
             "doc_reconciler_skill_activated": "doc-truth-reconciler" in activated_skills,
             "data_bench_guard_skill_activated": "agent-data-and-bench-guard" in activated_skills,

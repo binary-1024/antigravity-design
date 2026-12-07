@@ -4,6 +4,23 @@
 
 ---
 
+## [0.7.0] - 2026-12-07
+
+### 新增 (Added)
+- **面向一类问题的系统性方案与根因修复设计技能 [`systemic-design-and-remediation`](./plugins/agy-project-pilot/skills/systemic-design-and-remediation/SKILL.md)**（配套反打地鼠手册 [`anti-bandaid-patterns-and-cases.md`](./plugins/agy-project-pilot/skills/systemic-design-and-remediation/references/anti-bandaid-patterns-and-cases.md)）：
+  - 基于跨两仓真实修复实证（`security-agent` 严格 `fix:` 单点补丁率 `66.7%`，`security-guard` 单点与返工占比 `54.5%`），采用**「常驻微门禁 + 按需 6 道硬关卡」双层联动架构**：在 `rules/AGENTS.md`（`2,482 / 2,500 B`）压入生产者契约不变量与同源对称清扫微门禁，并在技能层建立 **6-Gate 协议**（改动定级与等价类升维防过度工程、源头不变量归位、同源兄弟与对称逆路径必查台账、双层确定性与反魔法阈值悬崖、分支熵减与二阶副作用门禁、三维等价类验证矩阵）及六大伪装补丁红队自检清单，同步导出至顶层跨 Agent 便携包 `skills/`。
+- **治理仓工作区级每日遥测与坏味道自进化技能 [`agent-daily-retrospective`](./ops/skills/agent-daily-retrospective/SKILL.md)**（通过 [`.agents/skills.json`](./.agents/skills.json) 仅在本仓及绑定定时任务生效，业务仓 `0` 常驻开销）：
+  - 新增零第三方依赖增量遥测聚合与异常切片器 [`daily_agent_telemetry.py`](./ops/skills/agent-daily-retrospective/scripts/daily_agent_telemetry.py) 与诊断量表 [`diagnostic-rubric.md`](./ops/skills/agent-daily-retrospective/references/diagnostic-rubric.md)，支持 `--since-last-run` 原子水位线补齐、父子 Subagent 归树、`/compact` 摘要头去噪、五类高摩擦坏味道自动切片与当日活跃仓库 Git `fix:` 脉搏扫描，动态输出至当前工作区 `reports/daily/<YYYY-MM-DD>.md`。
+- **确定性门禁扩展至 `37 / 37 (100.0%)`**：新增 `S11`（反单点修补 6 关卡与微门禁不变量）与 `H26`（增量水位线、父子归树、`/compact` 去噪与坏味道切片校验）。
+
+### 修复与加固 (Fixed & Hardened)
+- **沙箱同源 `EPERM` 零重试边界泛化与触发盲区补齐**（由首份全机 24h 真机遥测日报驱动闭环）：
+  - [`rules/AGENTS.md`](./plugins/agy-project-pilot/rules/AGENTS.md)：将沙箱 `Operation not permitted` 零重试禁令泛化覆盖整个 `.git/*` 写操作家族（如 `FETCH_HEAD` / `ORIG_HEAD` / `index.lock`）与工作区外路径，杜绝换其他同源 `git` 写子命令连环碰壁；
+  - [`repo-bootstrap-and-design`](./plugins/agy-project-pilot/skills/repo-bootstrap-and-design/SKILL.md) & [`agent-data-and-bench-guard`](./plugins/agy-agent-guard/skills/agent-data-and-bench-guard/SKILL.md)：补齐“初始化新仓库 / 从零设计项目结构”与“批量数据审计台账与确定性证据契约”中文口语触发词；
+  - [`analyze_transcript.py`](./scripts/analyze_transcript.py) & [`daily_agent_telemetry.py`](./ops/skills/agent-daily-retrospective/scripts/daily_agent_telemetry.py)：消除 `read_file` 读取含报错样例测试文件及 `[PASS]` 汇总行引发的命令失败 / `EPERM` 假阳性计数。
+
+---
+
 ## [0.6.0] - 2026-12-06
 
 ### 破坏性变更与升级指南 (Breaking Changes & Upgrade Guide)

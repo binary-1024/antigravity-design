@@ -1,12 +1,12 @@
 {
   "name": "agy-project-pilot",
   "displayName": "Antigravity Project Pilot",
-  "version": "0.6.0",
-  "description": "General software engineering foundation plugin for Google Antigravity: right-sized task routing, pre-commit side-effect checks, lean AGENTS.md bootstrap, dependency-topology & churn-hotspot code health auditing, and AST/Git code-to-doc reconciliation.",
+  "version": "0.7.0",
+  "description": "General software engineering foundation plugin for Google Antigravity: right-sized task routing, pre-commit side-effect checks, lean AGENTS.md bootstrap, 6-gate systemic methodology & problem-class root-cause remediation design, dependency-topology & churn-hotspot code health auditing, and AST/Git code-to-doc reconciliation.",
   "repository": "https://github.com/binary-1024/antigravity-design",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
-    "使用 repo-bootstrap-and-design 对当前项目做环境探针并生成精简的项目专属 AGENTS.md",
+    "使用 systemic-design-and-remediation 拒绝单点打补丁，做面向一类问题的系统性方案或根因修复设计",
     "使用 code-health-auditor 测绘项目依赖拓扑与 90 天变更热点，审计运行稳定性与单测防回归含金量",
     "使用 doc-truth-reconciler 以源码与 Git 历史为准核对并清理全仓过期文档"
   ]

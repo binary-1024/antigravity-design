@@ -8,9 +8,11 @@ description: >-
   Activate ONLY when asked to evaluate, audit, or review overall codebase or module
   code quality, diagnose technical debt / stability risks before refactoring, or assess
   test suite effectiveness and hollow tests. Do NOT activate for trivial 1–2 file
-  feature/bug edits, repo `AGENTS.md` bootstrapping (use `repo-bootstrap-and-design`),
-  living documentation drift cleanup (use `doc-truth-reconciler`), or Agent dataset /
-  blind-benchmark contract checks (use `agent-data-and-bench-guard`).
+  feature/bug edits, 1-to-N methodology or problem-class remediation design (use
+  `systemic-design-and-remediation`), repo `AGENTS.md` bootstrapping (use
+  `repo-bootstrap-and-design`), living documentation drift cleanup (use
+  `doc-truth-reconciler`), or Agent dataset / blind-benchmark contract checks (use
+  `agent-data-and-bench-guard`).
 ---
 
 # Codebase Health, Topology & Test Auditor (`code-health-auditor`)

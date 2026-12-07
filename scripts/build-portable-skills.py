@@ -45,6 +45,10 @@ SKILL_CAPABILITY_SUMMARIES = {
         "Zero-mutation workspace preflight, lean `<repo>/AGENTS.md` bootstrap, "
         "0-to-1 5-stage system design, UI/visualization craft, `/swarm` slicing & fact-locked RFCs"
     ),
+    "systemic-design-and-remediation": (
+        "6-Gate first-principles methodology design, 1-to-N solution architecture, and problem-class "
+        "root-cause remediation (source-invariant localization, homologous sweep, Two-Tier Determinism & 3D verification)"
+    ),
     "code-health-auditor": (
         "Lean `<=600` LOC codebase risk cartographer (`Ca/Ce` topology, Tarjan cycles, `90d churn × Python nesting complexity`, "
         "`Prod ↔ Test` pairing) + native toolchains + anti-complacency paired semantic audit"
@@ -71,6 +75,10 @@ def transform_markdown_for_portable(text: str, rel_in_skill: str) -> str:
     out = out.replace(
         "Core routing, pre-commit side-effect checks, sandbox boundaries, and living-doc hygiene are already active in global `rules/AGENTS.md`. This skill provides **only the incremental bootstrap scripts and specialized forward-design SOPs** that should never sit in always-on context.",
         "Standalone repository preflight, lean `AGENTS.md` bootstrapping, and structured architecture/design workflows compatible with any Agent Skills host (`~/.agents/skills/` or `.agents/skills/`).",
+    )
+    out = out.replace(
+        "Core routing, pre-commit side-effect checks, sandbox boundaries, and living-doc hygiene are already active in global `rules/AGENTS.md`. This skill provides **only the incremental 6-Gate Systemic Design & Root-Cause Remediation Protocol** that should never sit in always-on context.",
+        "Standalone first-principles methodology design, 1-to-N solution design, and 6-Gate problem-class root-cause remediation workflows compatible with any Agent Skills host (`~/.agents/skills/` or `.agents/skills/`).",
     )
     out = out.replace(
         "without duplicating global `rules/AGENTS.md`",

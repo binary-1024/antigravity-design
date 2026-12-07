@@ -1,5 +1,17 @@
 # `agy-project-pilot` & `agy-agent-guard` 设计方法论全景档案：背景、动机、目标与实测效果
 
+<!-- agy-toc:start -->
+> **章节行号索引（Section Line Map — 改后运行 `doc_truth_scan.py --sync-toc` 自动刷新）**
+> - 一、总体设计哲学：从实战踩坑提炼，按工程本质做减法 (`L27-L41`)
+> - 二、十六大核心设计点逐项拆解（背景 · 动机 · 目标 · 实测效果） (`L42-L250`)
+>   - 模块 A：宿主架构与上下文分层 (`L44-L70`)
+>   - 模块 B：任务分流与多智能体协作 (`L71-L106`)
+>   - 模块 C：工程质量、架构治理与防编造 (`L107-L155`)
+>   - 模块 D：工具链防摩擦、文档对账与盲测防泄题 (`L156-L250`)
+> - 三、全周期量化效果总表（`v0.0.1` → `v0.6.0`） (`L251-L262`)
+> - 四、后续演进机制（如何持续迭代 `v0.6.0+`） (`L263-L270`)
+<!-- agy-toc:end -->
+
 - **适用版本**：`v0.6.0`（演进轨迹：`v0.0.1` 单技能基线 → `v0.0.2` 定量分流降噪 → `v0.1.0` 实战踩坑沉淀 → `v0.2.0` 全仓文档对账 → `v0.3.0` 提交前自检与顶层评测 → `v0.4.0–0.4.1` 规则去重瘦身与同批顶层校准 → `v0.5.0` 新增 `agent-data-and-bench-guard` 与 8 题全盲评测 → `v0.6.0` 双领域插件拆分、新增 `code-health-auditor` 代码质量评估技能与跨 Agent 便携技能包导出）
 - **实证数据底座**：
   - 代码健康评估专项职责分工与度量设计文档：[code-health-methodology.md](./code-health-methodology.md)
@@ -31,12 +43,12 @@
 
 ### 模块 A：宿主架构与上下文分层
 
-#### 设计点 D1：极简常驻规则（`< 2.5 KB`）+ 双领域插件四专职技能的分层架构
+#### 设计点 D1：极简常驻规则（`< 2.5 KB`）+ 双领域插件五专职技能的分层架构
 - **背景**：Antigravity 的全局与目录常驻规则共享 `20,000 tokens` 预算（单文件硬上限 `24,000 bytes`），每轮对话无条件注入；而插件支持挂载多个独立 `Skills`（`plugins/<name>/skills/*/SKILL.md`），默认仅注入名称与简短 `description`，正文与脚本仅在意图命中时才读取。
-- **动机**：整套项目初始化、代码健康度测绘、全仓文档对账及 Agent 数据/盲测检查全文超过 `45 KB`。若全部常驻，每轮单行修改都会白烧数千输入 Token；若把不同触发时机的专项流程全塞进同一个大 `SKILL.md` 或单个混杂插件，也会造成触发边界模糊与非必要读取。
+- **动机**：整套项目初始化、系统性方法论与根因修复、代码健康度测绘、全仓文档对账及 Agent 数据/盲测检查全文超过 `55 KB`。若全部常驻，每轮单行修改都会白烧数千输入 Token；若把不同触发时机的专项流程全塞进同一个大 `SKILL.md` 或单个混杂插件，也会造成触发边界模糊与非必要读取。
 - **目标与设计**：
   - **目标**：常驻规则严格控制在 `<= 2,500 bytes`（占 `20K` 预算 `< 3.5%`），高频日常小任务 **0 额外手册读取**，重型专项流程按场景单点激活、互不串台。
-  - **机制**：常驻 [rules/AGENTS.md](../plugins/agy-project-pilot/rules/AGENTS.md) 去除具体子技能点名耦合（压降至 **`2,271 B`**）；按领域拆分为通用底座插件 `agy-project-pilot`（含 [repo-bootstrap-and-design](../plugins/agy-project-pilot/skills/repo-bootstrap-and-design/SKILL.md)、[code-health-auditor](../plugins/agy-project-pilot/skills/code-health-auditor/SKILL.md)、[doc-truth-reconciler](../plugins/agy-project-pilot/skills/doc-truth-reconciler/SKILL.md) 三大通用核心技能）与零常驻负担的 Agent 垂直插件 `agy-agent-guard`（含 [agent-data-and-bench-guard](../plugins/agy-agent-guard/skills/agent-data-and-bench-guard/SKILL.md)）。
+  - **机制**：常驻 [rules/AGENTS.md](../plugins/agy-project-pilot/rules/AGENTS.md) 去除具体子技能点名耦合（稳控在 **`<= 2,500 B`**）；按领域拆分为通用底座插件 `agy-project-pilot`（含 [repo-bootstrap-and-design](../plugins/agy-project-pilot/skills/repo-bootstrap-and-design/SKILL.md)、[systemic-design-and-remediation](../plugins/agy-project-pilot/skills/systemic-design-and-remediation/SKILL.md)、[code-health-auditor](../plugins/agy-project-pilot/skills/code-health-auditor/SKILL.md)、[doc-truth-reconciler](../plugins/agy-project-pilot/skills/doc-truth-reconciler/SKILL.md) 四大通用核心技能）与零常驻负担的 Agent 垂直插件 `agy-agent-guard`（含 [agent-data-and-bench-guard](../plugins/agy-agent-guard/skills/agent-data-and-bench-guard/SKILL.md)）。
 - **实测效果**：
   - `v0.6.0` 常驻 [rules/AGENTS.md](../plugins/agy-project-pilot/rules/AGENTS.md) 实测 **`2,271 bytes`**（零 frontmatter，较 `v0.5.0` 的 `2,454 B` 再降 **`-7.5%`**），且退役了 207 段真实会话中 `0%` 触发的静态手册 `mode-and-quota-guide.md`；
   - 盲测 `Case 01–05` 在双插件四技能同时挂载下保持 **0 Skill 误触发、0 脚本调用**；
@@ -118,16 +130,16 @@
 
 ---
 
-#### 设计点 D8：0→1 五阶段前置设计同轮同步、五步共性根因抽象与特性后差分审查（Delta QA）
-- **背景**：来自高强度实战的人工纠偏记录——在从零构建 `security-guard`（3.1 万行代码）和推进 `ds_harness-multi-runtime` 时，暴露出中大型工程的三大治理刚需：设计文档与代码演进易脱节、修 Bug 易写成“头痛医头”的单点特判、功能做完缺增量回归对比。
-- **动机**：早期缺少这一层机制时，用户不得不在多个会话里**重复强调 4 次**“先抽象共性问题场景，不要做定点修复”，还被迫在单项目里临时手写局部技能。
+#### 设计点 D8：0→1 五阶段前置设计同轮同步、系统性六关卡根因治理与特性后差分审查（Delta QA）
+- **背景**：来自高强度实战的人工纠偏与两仓（`security-agent` `202` 次提交 / `3.26 万` 行 Python、`security-guard` `50` 次提交 / `8.37 万` 行生产代码）全量复盘实证——即便项目已写入“禁止静默回退/不要单点修复”等宏观口号，`security-agent` 严格 `fix:` 提交中仍有 **`66.7%`（`18/27`）** 为消费端特判/错字别名/单后端补丁，广义修复中 **`72.2%`（`26/36`）** 消耗在单点打补丁与返工清债；`security-guard` 亦有 **`54.5%`（`12/22`）** 的修复里程碑消耗在局部魔法阈值悬崖（如 `len <= 20` vs `21`）、同函数 6 小时连打 5 补丁、`18` 处 `!= "replay"` 双脑分叉及随后的推倒收敛。
+- **动机**：仅有“五步标题口号”无法阻止 Agent 在“通用解法”标题下交出伪装单点补丁，且 `1 -> N` 方法论设计、方案设计与缺陷根因修复方案设计此前处于 `0 -> 1` 建仓与全仓体检之间的技能触发真空带；同时若无边界强调“彻底重构”，又会引发简单笔误的投机性过度工程。
 - **目标与设计**：
-  - **目标**：把经过实战验证的大项目研发治理沉淀为开箱即用的按需手册，消除跨项目重复口述规则的摩擦，并解决 `/compact` 后丢失里程碑进度的问题。
+  - **目标**：以“常驻微门禁 + 专职按需六关卡技能”双层咬合，在日常修改与方案设计中彻底根除单点打地鼠，同时以改动定级门严防过度工程。
   - **机制**：
-    1. 常驻规则写入五步共性根因流程：**`问题 -> 发现背景 -> 共性场景抽象 -> 通用解法 -> 验证对比`**；
-    2. 按需手册 [architecture-sync-and-delta-qa.md](../plugins/agy-project-pilot/skills/repo-bootstrap-and-design/references/architecture-sync-and-delta-qa.md) 定义 `01-可行性 -> 02-架构 -> 03-方案 -> 04-详细开发 -> 05-验证` 五阶段顺序、`M0` 最小可运行骨架先行、同轮变更同步矩阵，以及特性收尾的 Git Diff / 覆盖率 / 三大扫描器核验（Delta QA）；
-    3. 在 [init_agy_project.py](../plugins/agy-project-pilot/skills/repo-bootstrap-and-design/scripts/init_agy_project.py) 提供 `--with-design-suite`，一键生成 `docs/design/01..05-*.md` 及轻量进度锚点 `docs/STATUS.md`。
-- **实测效果**：自动化检查 `H09_five_stage_design_suite_scaffold` 实测 **`8/8` 文件一键生成通过**；在 `v0.1.0` 引入当期常驻规则从 `2,367 B` 精炼至 `2,171 B`，后续扩展至 `v0.6.0` 双插件四技能架构后仍稳控在 **`2,271 B`**。
+    1. 常驻 [rules/AGENTS.md](../plugins/agy-project-pilot/rules/AGENTS.md) 升级反单点修补动作判据：强制**源头生产者/契约收敛**（禁消费端症状 `if`、错字/样本硬编码与静默 `except`）、**同源兄弟与逆向路径清扫**，以及 **`<100%` 启发式仅作非阻断提示**；
+    2. 新增独立核心技能 [systemic-design-and-remediation](../plugins/agy-project-pilot/skills/systemic-design-and-remediation/SKILL.md) 及 [anti-bandaid-patterns-and-cases.md](../plugins/agy-project-pilot/skills/systemic-design-and-remediation/references/anti-bandaid-patterns-and-cases.md)：内置**六道工程硬关卡**（改动定级与等价类升维、源头不变量归位、同源对称清扫台账、二元确定性与反魔法阈值悬崖、分支熵减与二阶副作用、三维等价类验证矩阵）与五问红队自证伪清单；
+    3. 按需手册 [architecture-sync-and-delta-qa.md](../plugins/agy-project-pilot/skills/repo-bootstrap-and-design/references/architecture-sync-and-delta-qa.md) 与 [init_agy_project.py](../plugins/agy-project-pilot/skills/repo-bootstrap-and-design/scripts/init_agy_project.py) `--with-design-suite` 承接 `0 -> 1` 五阶段文档脚手架、`M0` 骨架先行及收尾 Delta QA。
+- **实测效果**：自动化检查 `H09_five_stage_design_suite_scaffold`（`8/8` 文件生成）与 `S11_systemic_design_6_gate_and_anti_bandaid_invariants` 全部通过，常驻 [rules/AGENTS.md](../plugins/agy-project-pilot/rules/AGENTS.md) 扩展源头微门禁后仍严控在 **`2,467 B`（`<= 2,500 B`）**。
 
 ---
 
