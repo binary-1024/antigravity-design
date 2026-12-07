@@ -1476,7 +1476,7 @@ def _call_conversation_service(method: str, payload: dict[str, Any]) -> dict[str
     raise RuntimeError(f"ConversationService/{method} failed after retry: {last_exc}") from last_exc
 
 
-def _transcript_completed_final_turn(conv_id: str) -> bool:
+def _transcript_completed_final_turn(conv_id: str, run_state: str = "RUN_STATE_IDLE") -> bool:
     """Return True only when the top-level conversation AND all spawned subagents completed and synthesized."""
     try:
         tx_path = at.resolve_transcript(conv_id, at.DEFAULT_BRAIN_DIR)
@@ -1523,8 +1523,12 @@ def _transcript_completed_final_turn(conv_id: str) -> bool:
             return False
 
     tcs = last_planner.get("tool_calls") or []
-    if any(tc.get("name") == "ask_question" for tc in tcs):
-        return True
+    if any(tc.get("name") == "ask_question" for tc in tcs) and all(
+        tc.get("name") in {"ask_question", "update_focus", "update_steps"} for tc in tcs
+    ):
+        return last_planner.get("status") == "DONE"
+    if run_state != "RUN_STATE_IDLE":
+        return False
     return len(tcs) == 0 and bool((last_planner.get("content") or "").strip())
 
 
@@ -1582,7 +1586,7 @@ def run_top_level_cases(
             ).get("conversations") or []
             if any((ch.get("state") or {}).get("runState") == "RUN_STATE_RUNNING" for ch in children):
                 continue
-            if run_state == "RUN_STATE_IDLE" and _transcript_completed_final_turn(conv_id):
+            if _transcript_completed_final_turn(conv_id, run_state=run_state):
                 completed_cleanly = True
                 break
         if not completed_cleanly:
