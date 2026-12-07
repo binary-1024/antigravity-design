@@ -7,15 +7,16 @@ description: >-
   Agent case dossiers / deterministic audit ledgers / JSONL-Markdown contracts, building code/diff/log slicers or tool
   output wrappers, constructing or auditing evaluation benchmarks (`benchmarks/`, `corpus/`,
   `field_trials/`), or running batch dataset writes across symlinks / untracked directories.
-  Do NOT activate for ordinary Web/CLI/backend feature edits, 1-to-N methodology or
-  problem-class remediation design (use `systemic-design-and-remediation`), general
-  codebase quality audits (use `code-health-auditor`), or general Code-to-Spec doc GC
+  Do NOT activate for ordinary Web/CLI/backend feature edits, 0-to-1 repository `AGENTS.md`
+  bootstrapping or forward architecture design (use `repo-bootstrap-and-design`), 1-to-N
+  methodology or problem-class remediation design (use `systemic-design-and-remediation`),
+  general codebase quality audits (use `code-health-auditor`), or general Code-to-Spec doc GC
   (use `doc-truth-reconciler`).
 ---
 
 # Agent Data Contracts & Benchmark Guard (`agent-data-and-bench-guard`)
 
-Prevent YAML/JSONL schema drift, silent code/log truncation (missing omission markers that make cut files look complete), inner code-fence escapes, benchmark answer leakage, stack-frame redaction damage, and symlink data loss across Agent datasets and evaluation suites. *(For general codebase quality audits use `code-health-auditor`; for Code-to-Spec living architecture doc drift use `doc-truth-reconciler`.)*
+Prevent YAML/JSONL schema drift, silent code/log truncation (missing omission markers that make cut files look complete), inner code-fence escapes, benchmark answer leakage, stack-frame redaction damage, and symlink data loss across Agent datasets and evaluation suites. *(For 0-to-1 repo bootstrap use `repo-bootstrap-and-design`; for 1-to-N methodology or benchmark-badcase root-cause remediation design use `systemic-design-and-remediation`; for general codebase quality audits use `code-health-auditor`; for Code-to-Spec living architecture doc drift use `doc-truth-reconciler`.)*
 
 ---
 

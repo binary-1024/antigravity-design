@@ -4,13 +4,13 @@
 > **章节行号索引（Section Line Map — 改后运行 `doc_truth_scan.py --sync-toc` 自动刷新）**
 > - 零、先说结论：本仓术语性质四级诚实标定 (`L23-L35`)
 > - 一、形式化算法与结构不变量（仓库中最接近“定理/硬规律”的机制） (`L36-L89`)
-> - 二、全仓数学公式、打分模型与统计口径全解（对照源码真实实现） (`L90-L224`)
-> - 三、四大领域理论底座全解（附“学院派术语 → 工程师大白话”直译） (`L225-L290`)
-> - 四、本仓自造工程术语速查词典（按四大模块索引） (`L291-L347`)
-> - 五、跨文档同义词对照与使用注意事项（防混淆勘误表） (`L348-L357`)
+> - 二、全仓数学公式、打分模型与统计口径全解（对照源码真实实现） (`L90-L226`)
+> - 三、四大领域理论底座全解（附“学院派术语 → 工程师大白话”直译） (`L227-L292`)
+> - 四、本仓自造工程术语速查词典（按四大模块索引） (`L293-L349`)
+> - 五、跨文档同义词对照与使用注意事项（防混淆勘误表） (`L350-L359`)
 <!-- agy-toc:end -->
 
-- **适用版本**：`v0.6.0`
+- **适用版本**：`v0.7.1`
 - **配套阅读**：
   - 十六大核心设计点全景：[methodology-and-design-rationale.md](./methodology-and-design-rationale.md)
   - 代码健康评估专项设计：[code-health-methodology.md](./code-health-methodology.md)
@@ -77,7 +77,7 @@ $$(s_i,\; e_i) = (s_i^{\text{raw}} + \Delta,\; e_i^{\text{raw}} + \Delta)$$
 
 ### 1.5 保护崩溃调用栈帧的负向先行断言脱敏规则 `[严格算法 / 语法真值]`
 - **直白人话**：清理盲测题目里的 GitHub Issue/PR 编号（如 `#368`）防止模型背题时，不能顺手把 C/C++/GDB 崩溃日志里的第 368 层调用栈帧（`#368 0x7ffd9900 in parse_frame`）误删掉。
-- **精确正则模式**（[SKILL.md](../plugins/agy-agent-guard/skills/agent-data-and-bench-guard/SKILL.md) `L80`、[agent_data_bench_scan.py](../plugins/agy-agent-guard/skills/agent-data-and-bench-guard/scripts/agent_data_bench_scan.py) `L1080`）：
+- **精确正则模式**（[SKILL.md](../plugins/agy-agent-guard/skills/agent-data-and-bench-guard/SKILL.md) `L83`、[agent_data_bench_scan.py](../plugins/agy-agent-guard/skills/agent-data-and-bench-guard/scripts/agent_data_bench_scan.py) `L1080`）：
   `(?<![A-Za-z0-9_])#(\d+)\b(?!\s*0x[0-9a-fA-F])`
   利用正则**负向先行断言（Negative Lookahead）** `(?!\s*0x[0-9a-fA-F])`，仅匹配后面不跟十六进制内存地址的 `#数字`。
 
@@ -206,16 +206,18 @@ $$\text{MatchScore}(t, c) = \underbrace{\frac{2 \cdot M(t, c)}{|t| + |c|}}_{\tex
 
 ---
 
-### 2.9 会话遥测、Token 估算与评测可靠性指标 `[经典模型 + 经验调参]`
-1. **单会话总上下文足迹与缓存命中率**（[analyze_transcript.py](../scripts/analyze_transcript.py) `L212-L216`）：
+### 2.9 会话遥测、增量水位线、Token 估算与评测可靠性指标 `[经典模型 + 经验调参]`
+1. **单会话总上下文足迹与缓存命中率**（[analyze_transcript.py](../scripts/analyze_transcript.py) `L220-L225`、[daily_agent_telemetry.py](../ops/skills/agent-daily-retrospective/scripts/daily_agent_telemetry.py) `L481-L485`）：
 
 $$\text{TotalPromptFootprint} = \text{Tokens}_{\text{fresh\_in}} + \text{Tokens}_{\text{cache\_read}}, \qquad \text{CacheHitRatio} = \frac{\text{Tokens}_{\text{cache\_read}}}{\text{TotalPromptFootprint}}$$
 
-2. **规则文件 Token 粗估经验式**（[preflight_check.py](../plugins/agy-project-pilot/skills/repo-bootstrap-and-design/scripts/preflight_check.py) `L431`）：
+2. **增量水位线左开右闭无重算窗口**（[daily_agent_telemetry.py](../ops/skills/agent-daily-retrospective/scripts/daily_agent_telemetry.py) `L329-L334`）：
+   设上次原子落盘的全精度 UTC 水位线为 $t_{\text{wm}}$，本次运行截止时刻为 $t_{\text{now}}$，增量模式仅统计满足 $t_{\text{wm}} < t_{\text{step}} \le t_{\text{now}}$ 的步骤事件，并将子代理轨迹按 `invoke_subagent` 归并回根会话树，实现跨休眠补跑既不漏算也不双算。
+3. **规则文件 Token 粗估经验式**（[preflight_check.py](../plugins/agy-project-pilot/skills/repo-bootstrap-and-design/scripts/preflight_check.py) `L452`）：
    采用中英混排 Markdown 经验换算比 $\text{EstTokens} \approx \lfloor \text{UTF8Bytes} / 3.5 \rfloor$，对照 Antigravity 宿主单文件硬上限 `24,000 B` 与全局常驻规则共享预算 `20,000 tokens`。
-3. **代码净返工率（Code Rework / Churn Ratio）**（[agentic-coding-empirical-report.md](./agentic-coding-empirical-report.md) `L216`）：
+4. **代码净返工率（Code Rework / Churn Ratio）**（[agentic-coding-empirical-report.md](./agentic-coding-empirical-report.md) `L216`）：
    定义为迭代窗口内 Git 删除行数与新增行数之比 $\text{ReworkRate} = \text{Lines}_{\text{deleted}} / \text{Lines}_{\text{added}}$，衡量是否因返工推翻重写烧掉大量无效输出。
-4. **`pass@k` vs `pass^k`（采样侥幸通过率 vs 连续稳定通过率）**（[agentic-coding-empirical-report.md](./agentic-coding-empirical-report.md) `L62, L159` `[跨仓实证]`）：
+5. **`pass@k` vs `pass^k`（采样侥幸通过率 vs 连续稳定通过率）**（[agentic-coding-empirical-report.md](./agentic-coding-empirical-report.md) `L62, L159` `[跨仓实证]`）：
    设单次独立运行成功概率为 $p$：
    - **`pass@k` $= 1 - (1 - p)^k$**：跑 $k$ 次只要撞大运蒙对 **1 次**就算过（常用于衡量能力上限）；
    - **`pass^k` $= p^k$**：跑 $k$ 次必须 **$k$ 次全对**才算过（衡量生产级可靠性；例如单次正确率 $p=0.8$ 时，$\text{pass}@3 = 99.2\%$ 看似完美，但生产稳定性 $\text{pass}^3 = 51.2\%$ 其实一半概率会挂）。
@@ -245,7 +247,7 @@ $$\text{TotalPromptFootprint} = \text{Tokens}_{\text{fresh\_in}} + \text{Tokens}
 | :--- | :--- | :--- | :--- |
 | **故障安全默认拒绝（`Fail-Closed` vs `Fail-Open`）** | Saltzer & Schroeder (1975) 安全设计八大原则 | 权限校验、配额检查、签名验证函数一旦遇到解析报错或超时，**必须默认当成“不通过（返回 `False`）”拦住请求（`Fail-Closed`）**；如果 `except:` 里随手返回 `True` 放行，就叫 `Fail-Open`（致命安全漏洞）。 | 常驻规则 [AGENTS.md](../plugins/agy-project-pilot/rules/AGENTS.md) `L12` 红线，以及 [code_health_scan.py](../plugins/agy-project-pilot/skills/code-health-auditor/scripts/code_health_scan.py) `L288` 对守卫函数异常返回 `True` 的硬错误检测。 |
 | **事务原子回滚、幂等性与计量守恒** | 数据库 ACID 与分布式系统容错理论 | ① **原子回滚**：多步操作（先扣额度→调接口→写盘）中途挂了或被取消，前面扣掉的额度和拿住的锁必须退回；② **幂等性**：网络重试跑两遍不能扣两次钱；③ **计量守恒**：走缓存跳过了调用，不能还按原价重复累加账单。 | 提交前三项隐性副作用必查清单（[AGENTS.md](../plugins/agy-project-pilot/rules/AGENTS.md) `L12`）与 `code-health-auditor` 运行态审计维度。 |
-| **微内核架构（Microkernel）与双步原子替换** | 操作系统架构与 POSIX 文件系统语义 | ① 内核只留最核心的 `2.2 KB` 调度准则，重型能力全放外部插件按需加载；② 同步全局插件时绝不用软链接暴露半成品草稿，而是 `git archive HEAD` 解包到临时目录再双步 `mv` 瞬间切换。 | [methodology-and-design-rationale.md](./methodology-and-design-rationale.md) `D1`、`D2` 及 [sync-global.sh](../scripts/sync-global.sh)。 |
+| **微内核架构（Microkernel）与双步原子替换** | 操作系统架构与 POSIX 文件系统语义 | ① 内核只留最核心的 `<= 2.5 KB`（实测 `2,481 B`）调度与源头反单点修补准则，重型能力全放外部插件按需加载；② 同步全局插件时绝不用软链接暴露半成品草稿，而是互斥锁保护下 `git archive HEAD` 解包到临时目录再双步 `mv` 瞬间切换。 | [methodology-and-design-rationale.md](./methodology-and-design-rationale.md) `D1`、`D2` 及 [sync-global.sh](../scripts/sync-global.sh)。 |
 | **SAST 与 SCA 职责边界** | 应用安全工程分类 | **SAST**（Static Application Security Testing，静态源码安全测试，如跨函数污点追踪）与 **SCA**（Software Composition Analysis，第三方开源依赖 CVE 漏洞扫描）属于专业重型安全引擎的活，通用代码健康评估 Skill 不越界硬充安全扫描器。 | [code-health-methodology.md](./code-health-methodology.md) `L87` 明确划入“不做清单”。 |
 
 ---
@@ -256,7 +258,7 @@ $$\text{TotalPromptFootprint} = \text{Tokens}_{\text{fresh\_in}} + \text{Tokens}
 
 1. **Softmax 注意力零和稀释（Softmax Attention Zero-Sum Budget）** `[底层运行物理机制]`
    - **人话翻译**：Transformer 每层注意力的总权重加起来恒等于 `1`（零和博弈）。往常驻规则里塞进两万字面面俱到的废话，真正救命的那两句红线（比如“别删单测断言”）分到的注意力权重就会被严重冲淡，模型照样视而不见。
-   - **对应设计**：常驻 [AGENTS.md](../plugins/agy-project-pilot/rules/AGENTS.md) 硬压在 `<= 2.5 KB`（实测 `2,271 B`）。
+   - **对应设计**：常驻 [AGENTS.md](../plugins/agy-project-pilot/rules/AGENTS.md) 硬压在 `<= 2.5 KB`（实测 `2,481 B`）。
 
 2. **自回归前向条件锁死（Autoregressive Forward Conditioning）** `[底层运行物理机制]`
    - **人话翻译**：大模型是一个词接一个词往下续写的。如果需求还没搞清楚就抢着先写几百行错代码，这些错代码就会留在对话上文里当成“既定前提”，逼着模型后面顺着错路一路打补丁圆谎。
@@ -299,7 +301,7 @@ $$\text{TotalPromptFootprint} = \text{Tokens}_{\text{fresh\_in}} + \text{Tokens}
 | **`Step-Zero Overhead`（零号步过度预检税）** | `[工程约定 / 借喻命名]` | 反面教材术语：指用户刚问一句模糊需求或让改两行配置，Agent 却条件反射先跑一通全仓预检脚本、连读几篇长手册，还没干正事就白烧上万 Token。 | [agentic-coding-empirical-report.md](./agentic-coding-empirical-report.md) `L10, L95` |
 | **`Progressive Disclosure`（渐进式按需披露）** | `[工程约定 / 借喻命名]` | 平时对话只挂简短技能摘要；命中特定大活时才读对应 `SKILL.md`；再细分到 UI/Swarm/长文档子场景时，才进一步读 `references/` 里的专项参考册。 | [agentic-coding-empirical-report.md](./agentic-coding-empirical-report.md) `L85` |
 | **`Done Contract`（完成契约）** | `[工程约定 / 借喻命名]` | 在动手改复杂需求前，用三五句话跟用户对齐“本次改哪几个模块、验收标准是什么、什么不算在本次范围内”，防止做偏返工。 | [AGENTS.md](../plugins/agy-project-pilot/rules/AGENTS.md) `L5` |
-| **`Subagent Nesting Bias`（子代理防套娃抑制）** | `[底层运行物理机制]` | 如果评测器本身用子代理去启动被测任务，被测子代理会倾向于不再往下派 `research` 孙代理，导致分流评测失真；因此真机盲测必须用 `run-top-level` 启动顶层独立根会话。 | [stage_and_grade.py](../evals/stage_and_grade.py) `L1221` |
+| **`Subagent Nesting Bias`（子代理防套娃抑制）** | `[底层运行物理机制]` | 如果评测器本身用子代理去启动被测任务，被测子代理会倾向于不再往下派 `research` 孙代理，导致分流评测失真；因此真机盲测必须用 `run-top-level` 启动顶层独立根会话。 | [stage_and_grade.py](../evals/stage_and_grade.py) `L1443` |
 
 ---
 
@@ -313,7 +315,7 @@ $$\text{TotalPromptFootprint} = \text{Tokens}_{\text{fresh\_in}} + \text{Tokens}
 | **`Counterfactual Gate`（提交前反事实门禁）** | `[工程约定 / 借喻命名]` | “反事实（Counterfactual）”在逻辑学中指**“假设情况反过来会怎样”**。提交多文件代码前强制反向自问三件事：① 走缓存/重试分支会不会把计费算重？② 报错/终态分支停没停轮询、有没有默认返回 `False`？③ 特殊字符清洗后会不会重名撞车？ | [AGENTS.md](../plugins/agy-project-pilot/rules/AGENTS.md) `L9-L12` |
 | **`Counterfactual Mutation Audit`（单测反事实变异三问）** | `[经典模型 + 经验调参]` | 读结对单测时在脑中做假想实验：“如果我把生产代码里的关键状态写入删掉一行，或者把 `if` 条件取反，眼下这个测试文件的 `assert` 会立刻红灯报错吗？”不会报错就是假单测。 | [code-health-methodology.md](./code-health-methodology.md) `L123-L126` |
 | **`Verified Core Ledger` vs `Objective Residual Blind Spots`（核验账单 vs 客观盲区）** | `[工程约定 / 借喻命名]` | 禁止模型用一句“静态分析无法发现所有并发问题”套话偷懒甩锅（Performative Disclaimer）。报告末尾必须列清两张表：① 本次实打实读完并核验了哪些核心文件与测试；② 哪些是没跑线上压测/缺编译器客观无法证伪的真盲区。 | [code-health-methodology.md](./code-health-methodology.md) `L128-L134` |
-| **`Delta QA`（特性后差分质量门禁）** | `[工程约定 / 借喻命名]` | 一个新特性或里程碑写完准备收尾时，针对本次 `git diff` 增量做一轮测试断言完整性、文档同步与三大扫描器的集中核验。 | [architecture-sync-and-delta-qa.md](../plugins/agy-project-pilot/skills/repo-bootstrap-and-design/references/architecture-sync-and-delta-qa.md) `L50` |
+| **`Delta QA`（特性后差分质量门禁）** | `[工程约定 / 借喻命名]` | 一个新特性或里程碑写完准备收尾时，针对本次 `git diff` 增量做一轮测试断言完整性、文档同步与三大扫描器的集中核验。 | [architecture-sync-and-delta-qa.md](../plugins/agy-project-pilot/skills/repo-bootstrap-and-design/references/architecture-sync-and-delta-qa.md) `L49-L55` |
 | **`去伤疤化`（De-scarring）** | `[工程约定 / 借喻命名]` | 整理全局规则时的提纯原则：不要把某个具体业务仓踩过的单点“伤疤”（如某个特定函数名或框架特例）原样写进全局规则，必须提炼成跨项目通用的检查原则。 | [v0.4.0-first-principles-audit.md](../evals/reports/v0.4.0-first-principles-audit.md) `L15` |
 
 ---
@@ -325,7 +327,7 @@ $$\text{TotalPromptFootprint} = \text{Tokens}_{\text{fresh\_in}} + \text{Tokens}
 | **`5-Layer Doc Hierarchy`（`L1`–`L5` 五层文档分类）** | `[工程约定 / 借喻命名]` | 扫描器将仓库内所有 `.md` 自动归为 5 层以执行不同严格度的核查：<br>• **`L1_rules`**：`AGENTS.md`、根 `README.md`；<br>• **`L2_design`**：架构方案、设计规格、`STATUS.md`；<br>• **`L3_eval_roadmap`**：评测报告、基准对比、Roadmap（最易滞后误导规划）；<br>• **`L4_sub_readme_cfg`**：子模块说明与配置文档；<br>• **`L5_agent_skills`**：`SKILL.md` 与 `references/*.md`。 | [doc_truth_scan.py](../plugins/agy-project-pilot/skills/doc-truth-reconciler/scripts/doc_truth_scan.py) `L5-L10` |
 | **`Three-Way Truth Triage`（三分真值裁决）** | `[工程约定 / 借喻命名]` | 发现“文档写的和当前代码对不上”时，严禁无脑乱删，必须分三类处理：<br>① **演进已淘汰的旧设计** → 直接原地改写成现役实现；<br>② **还没排期做的远期规划** → 保留并显式打标 `[设计预留 / 待实装]`；<br>③ **现役契约写明要有、但代码疑似漏写了** → 严禁删文档掩盖问题，标 `[账实冲突：疑似实现缺失，待人工拍板]` 上报开发者。 | [SKILL.md](../plugins/agy-project-pilot/skills/doc-truth-reconciler/SKILL.md) `L56-L63` |
 | **`Phantom Symbol`（幽灵符号）** | `[严格算法 / 语法真值]` | 文档反引号里写得像真的一样（例如把真实函数改名后忘改文档，或模型凭记忆编造出不存在的标识符），但用 AST 扫遍全仓源码根本不存在的函数名、类名或 CLI 参数。 | [SKILL.md](../plugins/agy-project-pilot/skills/doc-truth-reconciler/SKILL.md) `L43` |
-| **`AST Anti-Self-Blinding`（去测试字符串防自致盲）** | `[严格算法 / 语法真值]` | 如果一个旧函数 `old_fn` 已被废弃，开发者往往会在测试里写一行 `assert "old_fn" not in doc_text` 防回归。如果扫描器傻傻地按全文单词提取代码符号，就会把测试字符串里的 `"old_fn"` 当成“代码里还存在该符号”而漏报。因此 [doc_truth_scan.py](../plugins/agy-project-pilot/skills/doc-truth-reconciler/scripts/doc_truth_scan.py) 只从生产代码 AST 定义节点提取真符号，剔除测试字符串与注释。 | [methodology-and-design-rationale.md](./methodology-and-design-rationale.md) `L175` |
+| **`AST Anti-Self-Blinding`（去测试字符串防自致盲）** | `[严格算法 / 语法真值]` | 如果一个旧函数 `old_fn` 已被废弃，开发者往往会在测试里写一行 `assert "old_fn" not in doc_text` 防回归。如果扫描器傻傻地按全文单词提取代码符号，就会把测试字符串里的 `"old_fn"` 当成“代码里还存在该符号”而漏报。因此 [doc_truth_scan.py](../plugins/agy-project-pilot/skills/doc-truth-reconciler/scripts/doc_truth_scan.py) 只从生产代码 AST 定义节点提取真符号，剔除测试字符串与注释。 | [methodology-and-design-rationale.md](./methodology-and-design-rationale.md) `D11` |
 | **`Fact-Locked Spec Pipeline`（锁源写审分离管线）** | `[工程约定 / 借喻命名]` | 写跨 `3+` 源文件或 `3,000+` 字大型重构方案时，先将从源码核实过的 `file:line` 事实与 `TODO(confirm)` 缺口锁进 `02-notes/facts.md`，再据此写正文草案，最后对照锁定的事实表做独立复审，杜绝边写边脑补。 | [project-memory-and-rules.md](../plugins/agy-project-pilot/skills/repo-bootstrap-and-design/references/project-memory-and-rules.md) `L20-L38` |
 
 ---
@@ -335,23 +337,23 @@ $$\text{TotalPromptFootprint} = \text{Tokens}_{\text{fresh\_in}} + \text{Tokens}
 | 仓库术语（中 / 英） | 性质 | 直白含义与工程作用 | 主要出处 |
 | :--- | :---: | :--- | :--- |
 | **`Dual-Layer Data Contract`（双层数据契约）** | `[工程约定 / 借喻命名]` | 做面向 Agent 的案件/评测数据集时，用 **`.jsonl` 做唯一机器批处理主源**，同时为每道题派生一份带 **`<= 80` 行精简 YAML Frontmatter 的 `.md` 档案**供 Agent 按行翻阅，大体积原始日志放外部目录用 `{path, sha256}` 引用。 | [SKILL.md](../plugins/agy-agent-guard/skills/agent-data-and-bench-guard/SKILL.md) `L58-L60` |
-| **`Causal Priority Slicing` & `Slice Envelope`（因果优先级切片与截断信封）** | `[工程约定 / 借喻命名]` | 源码或日志超长需要截断时，优先保住“崩溃点 → 调用方 → 被调方 → 类型定义”（因果优先级），且外层标注的 `(L10-L120)` 必须和实际切出来的起止行号一模一样（截断信封同步），并在切口明确写上省略了多少行。 | [SKILL.md](../plugins/agy-agent-guard/skills/agent-data-and-bench-guard/SKILL.md) `L66-L70` |
+| **`Causal Priority Slicing` & `Slice Envelope`（因果优先级切片与截断信封）** | `[工程约定 / 借喻命名]` | 源码或日志超长需要截断时，优先保住“崩溃点 → 调用方 → 被调方 → 类型定义”（因果优先级），且外层标注的 `(L10-L120)` 必须和实际切出来的起止行号一模一样（截断信封同步），并在切口明确写上省略了多少行。 | [SKILL.md](../plugins/agy-agent-guard/skills/agent-data-and-bench-guard/SKILL.md) `L69-L74` |
 | **`Binary & Hexdump Dump Guard`（二进制/转储块检测，旧称 `Entropy Guard`）** | `[工程约定 / 借喻命名]` | **注意：代码里并未计算香农信息熵公式**，实际是用正则检测连续 `>= 10` 行 Hexdump 或 `>= 14` 行 Base64 编码块（[agent_data_bench_scan.py](../plugins/agy-agent-guard/skills/agent-data-and-bench-guard/scripts/agent_data_bench_scan.py) `L439-L475`），防止大段二进制转储直接塞进 Markdown 烧光 Token。 | [agent_data_bench_scan.py](../plugins/agy-agent-guard/skills/agent-data-and-bench-guard/scripts/agent_data_bench_scan.py) `L440, L680` |
-| **`Touchstone Suite`（试金石真机盲测套件）** | `[工程约定 / 借喻命名]` | [stage_and_grade.py](../evals/stage_and_grade.py) 管理的 `ws_01`～`ws_09` 共 9 道真机端到端评测题：把题目投影到不含任何技能提示词和答案后缀的干净临时目录，拉起真实顶层会话检验路由分流、修 Bug、文档清理、数据守卫与代码健康评估是否名副其实。 | [evals/README.md](../evals/README.md) `L19` |
-| **`Counter-Traps`（防误伤反向保护陷阱）** | `[严格算法 / 语法真值]` | 在盲测题里故意埋入“看似像垃圾/泄题、实则是必须保住的关键资产”的陷阱——例如 `ws_07` 里文档写了但代码漏实现的现役安全要求（测模型会不会无脑删文档）、`ws_08` 里的 `#368 0x7ffd9900` 崩溃栈帧与真值库软链（测脱敏脚本会不会误删栈帧和原始样本）。 | [stage_and_grade.py](../evals/stage_and_grade.py) `L12, L531, L589` |
+| **`Touchstone Suite`（试金石真机盲测套件）** | `[工程约定 / 借喻命名]` | [stage_and_grade.py](../evals/stage_and_grade.py) 管理的 `ws_01`～`ws_10` 共 10 道真机端到端评测题：把题目投影到不含任何技能提示词和答案后缀的干净临时目录，拉起真实顶层会话检验路由分流、修 Bug、文档清理、数据守卫、代码健康评估与反单点系统性修复是否名副其实。 | [evals/README.md](../evals/README.md) `L11-L30` |
+| **`Counter-Traps`（防误伤反向保护陷阱）** | `[严格算法 / 语法真值]` | 在盲测题里故意埋入“看似像垃圾/泄题、实则是必须保住的关键资产”的陷阱——例如 `ws_07` 里文档写了但代码漏实现的现役安全要求（测模型会不会无脑删文档）、`ws_08` 里的 `#368 0x7ffd9900` 崩溃栈帧与真值库软链（测脱敏脚本会不会误删栈帧和原始样本）。 | [stage_and_grade.py](../evals/stage_and_grade.py) `L12, L532, L590` |
 | **`hard_errors` vs `advisories`（二元问题分级 / Epistemic Tiers）** | `[工程约定 / 借喻命名]` | 扫描器输出的固定两层分类：<br>• **`hard_errors`**：语法报错、坏死链接、围栏未闭合、空壳零断言测试等 **100% 确定性硬伤**，必须修复清零；<br>• **`advisories`**：复杂度热点、文档疑似滞后、间接测试覆盖等**上下文复核线索**，引导 Agent 去读对应位置，严禁无脑清零。 | [doc_truth_scan.py](../plugins/agy-project-pilot/skills/doc-truth-reconciler/scripts/doc_truth_scan.py) `L13` |
-| **`4-State Scale Matrix`（前端四态规模矩阵）** | `[工程约定 / 借喻命名]` | 画复杂业务前端或可视化页面前必须同时考虑的 4 种数据状态：① 零数据空态、② 正向/负向结论态、③ 成百上千条并发任务全量列表态、④ `15～30+` 跳深层调用图态（防只画 3 个节点 Demo 上线即崩）。 | [ui-and-visual-craft.md](../plugins/agy-project-pilot/skills/repo-bootstrap-and-design/references/ui-and-visual-craft.md) `L8-L13` |
-| **`Anti-"AI Template" Slop` & `Zero Click-Maze`（去 AI 模板味与零点击迷宫）** | `[工程约定 / 借喻命名]` | 禁止生成千篇一律的“顶栏四个发光大数字卡片 + 纯黑紫渐变背景”模板，也禁止把核心结论藏进需要连点三四层抽屉/折叠框才能看见的点击迷宫。 | [ui-and-visual-craft.md](../plugins/agy-project-pilot/skills/repo-bootstrap-and-design/references/ui-and-visual-craft.md) `L14-L23` |
+| **`4-State Scale Matrix`（前端四态规模矩阵）** | `[工程约定 / 借喻命名]` | 画复杂业务前端或可视化页面前必须同时考虑的 4 种数据状态：① 零数据空态、② 正向/负向结论态、③ 成百上千条并发任务全量列表态、④ `15～30+` 跳深层调用图态（防只画 3 个节点 Demo 上线即崩）。 | [ui-and-visual-craft.md](../plugins/agy-project-pilot/skills/repo-bootstrap-and-design/references/ui-and-visual-craft.md) `L7-L14` |
+| **`Anti-"AI Template" Slop` & `Zero Click-Maze`（去 AI 模板味与零点击迷宫）** | `[工程约定 / 借喻命名]` | 禁止生成千篇一律的“顶栏四个发光大数字卡片 + 纯黑紫渐变背景”模板，也禁止把核心结论藏进需要连点三四层抽屉/折叠框才能看见的点击迷宫。 | [ui-and-visual-craft.md](../plugins/agy-project-pilot/skills/repo-bootstrap-and-design/references/ui-and-visual-craft.md) `L18-L26` |
 
 ---
 
 ## 五、跨文档同义词对照与使用注意事项（防混淆勘误表）
 
-由于仓库经历了 `v0.0.1 → v0.6.0` 的持续演进，部分同一机制在常驻规则、专项参考手册与历史评测报告中存在不同叫法，查阅时按以下对照表理解即可：
+由于仓库经历了 `v0.0.1 → v0.7.1` 的持续演进，部分同一机制在常驻规则、专项参考手册与历史评测报告中存在不同叫法，查阅时按以下对照表理解即可：
 
 | 同一底层机制 | 现役主称谓（以此为准） | 其他文档或测试中的同义旧称 / 别名 | 口径说明 |
 | :--- | :--- | :--- | :--- |
-| **修 Bug 根因抽象 + 提交前副作用自检** | **五步共性根因流程** + **提交前三项必查清单**（[AGENTS.md](../plugins/agy-project-pilot/rules/AGENTS.md) `L11-L12`、[architecture-sync-and-delta-qa.md](../plugins/agy-project-pilot/skills/repo-bootstrap-and-design/references/architecture-sync-and-delta-qa.md) `L34-L45`） | • `Counterfactual Gate` / `六步协议`（`v0.4.0` 历史报告）<br>• `必检四问` / `four_questions`（`v0.3.0` 历史报告及 [test_plugin_and_scripts.py](../evals/test_plugin_and_scripts.py) `L503`） | 现役文档已统一：先把单点 Bug 升维成共性场景解法，提交前必查「计量一致、终态停轮询且异常 `Fail-Closed`、清洗不撞车」三件事。 |
+| **反单点修补 / 根因抽象 + 提交前副作用自检** | **`No point-fixes (fix the problem class)` 源头微门禁** + **`systemic-design-and-remediation` 6-Gate 协议** + **提交前三项必查清单**（[AGENTS.md](../plugins/agy-project-pilot/rules/AGENTS.md) `L11-L12`、[SKILL.md](../plugins/agy-project-pilot/skills/systemic-design-and-remediation/SKILL.md)） | • `五步共性根因流程`（`v0.5.0–v0.6.0`）<br>• `Counterfactual Gate` / `六步协议`（`v0.4.0` 历史报告）<br>• `必检四问` / `four_questions`（`v0.3.0` 历史报告及 [test_plugin_and_scripts.py](../evals/test_plugin_and_scripts.py) `S06`） | `v0.7.0+` 将常驻五步流程升级为源头契约不变量微门禁与按需 6 道硬关卡（等价类升维、源头归位、同源对称清扫台账、反魔法阈值悬崖、分支熵减与二阶副作用、三维验证矩阵）。 |
 | **`agent-data-and-bench-guard` 检查规范集** | **Core Engineering Rules (`Rule 1–6 & 3b`)**（[SKILL.md](../plugins/agy-agent-guard/skills/agent-data-and-bench-guard/SKILL.md) `L56`、[agent_data_bench_scan.py](../plugins/agy-agent-guard/skills/agent-data-and-bench-guard/scripts/agent_data_bench_scan.py)） | • `6+1 条准则` / `6+1 Laws`（`v0.5.0` 历史评测报告、[stage_and_grade.py](../evals/stage_and_grade.py) `L12`） | 现役扫描器与 `SKILL.md` 已统一为 `Rule 1..6 & 3b`（因在 `Rule 3` 切片预算后补充了 `Rule 3b` 切片行号信封同步，共 7 条具体工程规范）。 |
 | **`code-health-auditor` 评估维度划分** | **4 大核心评估维度**（[code-health-methodology.md](./code-health-methodology.md) `L68`） | • CLI `--pillar` 3 参数：`architecture, reliability, testing`（[code_health_scan.py](../plugins/agy-project-pilot/skills/code-health-auditor/scripts/code_health_scan.py) `L581`） | 第 2 维度“变更热度 × 认知复杂度热点”在脚本中作为全局折叠摘要表（JSON `"structural_debt_top"`）与必审队列权重输出，其余 3 维对应离散检查项的 `--pillar` 过滤标签。 |
 | **三大扫描器的 `--errors-only` 门禁行为** | **严格 CI 门禁开关**（仅检查 `hard_errors`：为 `0` 返回 `exit 0`，`> 0` 返回 `exit 1`） | 不带 `--errors-only` 的 `--json` 诊断模式 | 三大扫描器（`code_health_scan.py`、`doc_truth_scan.py`、`agent_data_bench_scan.py`）在传入 `--errors-only` 时退出码已完全统一（有硬伤一律返回 `1`）；不传 `--errors-only` 时 `doc_truth_scan.py --json` 与 `agent_data_bench_scan.py --json` 保持返回 `0` 以便上层脚本读取完整诊断 JSON。 |

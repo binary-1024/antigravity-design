@@ -584,11 +584,11 @@ def main() -> int:
         ap.add_argument(bflag, action="store_true")
     args = ap.parse_args()
     pillars = {p.strip().lower() for p in args.pillar.split(",") if p.strip()} & {"architecture", "reliability", "testing"}
+    if not Path(args.root).is_dir():
+        return print(f"[code_health_scan] Directory not found: `{args.root}`", file=sys.stderr) or 2
     try:
         rep = scan_repository(Path(args.root), pillars=pillars or None, include_fixtures=args.include_fixtures, extra_exclude_dirs={d.strip() for d in args.exclude_dirs.split(",") if d.strip()}, churn_days=args.churn_days)
-    except PermissionError as exc:
-        print(f"[code_health_scan] PermissionError reading `{args.root}`: {exc}", file=sys.stderr)
-        return 3
+    except PermissionError as exc: return print(f"[code_health_scan] PermissionError reading `{args.root}`: {exc}", file=sys.stderr) or 3
     if args.json:
         print(json.dumps({**rep, **({"advisories": []} if args.errors_only else {})}, ensure_ascii=False, indent=2))
     else:

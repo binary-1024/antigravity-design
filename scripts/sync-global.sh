@@ -28,12 +28,29 @@ COMMIT_SHA="$(git rev-parse --short HEAD)"
 SYNC_TIME="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
 
 STAGING_DIRS=()
+LOCK_DIR="${GLOBAL_PLUGINS_ROOT}/.agy-sync.lock"
+LOCK_ACQUIRED=0
 cleanup() {
   for sdir in "${STAGING_DIRS[@]:-}"; do
     [[ -n "${sdir}" ]] && rm -rf "${sdir}"
   done
+  if [[ "${LOCK_ACQUIRED}" == "1" ]]; then
+    rmdir "${LOCK_DIR}" 2>/dev/null || true
+  fi
 }
 trap cleanup EXIT
+
+for _attempt in {1..30}; do
+  if mkdir "${LOCK_DIR}" 2>/dev/null; then
+    LOCK_ACQUIRED=1
+    break
+  fi
+  sleep 0.1
+done
+if [[ "${LOCK_ACQUIRED}" != "1" ]]; then
+  echo "[sync-global] Error: timed out acquiring ${LOCK_DIR}." >&2
+  exit 1
+fi
 
 for PLUGIN_DIR_NAME in "${PLUGIN_NAMES[@]}"; do
   PLUGIN_REL_PATH="plugins/${PLUGIN_DIR_NAME}"

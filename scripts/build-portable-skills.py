@@ -84,7 +84,19 @@ def transform_markdown_for_portable(text: str, rel_in_skill: str) -> str:
         "without duplicating global `rules/AGENTS.md`",
         "without duplicating global agent rules",
     )
+    out = out.replace(
+        "general Antigravity CLI/IDE help, ",
+        "general host CLI/IDE help, ",
+    )
+    out = out.replace(
+        "for Antigravity product/CLI docs use built-in `antigravity-guide`; for customization precedence use built-in `agy-customizations`; ",
+        "",
+    )
     if rel_in_skill == "references/project-memory-and-rules.md":
+        out = out.replace(
+            " *(For Antigravity customization loading priority or `.agents/` formats, consult built-in `agy-customizations`.)*",
+            "",
+        )
         out = out.replace(
             "Antigravity merges global `~/.gemini/config/plugins/.../rules/AGENTS.md` and workspace `<repo>/AGENTS.md` **by file path**.",
             "Coding agents merge global user-level rules and workspace `<repo>/AGENTS.md` **by file path**.",
@@ -187,16 +199,26 @@ def collect_expected_tree() -> dict[str, tuple[bytes, bool]]:
 
 def build_portable() -> int:
     expected = collect_expected_tree()
-    if PORTABLE_SKILLS_ROOT.exists():
-        shutil.rmtree(PORTABLE_SKILLS_ROOT)
-    PORTABLE_SKILLS_ROOT.mkdir(parents=True, exist_ok=True)
+    stage_root = PORTABLE_SKILLS_ROOT.parent / f".skills.staging.{os.getpid()}"
+    old_root = PORTABLE_SKILLS_ROOT.parent / f".skills.old.{os.getpid()}"
+    if stage_root.exists():
+        shutil.rmtree(stage_root)
+    if old_root.exists():
+        shutil.rmtree(old_root)
+    stage_root.mkdir(parents=True, exist_ok=True)
 
     for rel_path, (content, is_exec) in sorted(expected.items()):
-        dest = PORTABLE_SKILLS_ROOT / rel_path
+        dest = stage_root / rel_path
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(content)
         if is_exec:
             dest.chmod(0o755)
+
+    if PORTABLE_SKILLS_ROOT.exists():
+        PORTABLE_SKILLS_ROOT.rename(old_root)
+    stage_root.rename(PORTABLE_SKILLS_ROOT)
+    if old_root.exists():
+        shutil.rmtree(old_root)
 
     skill_count = len({k.split("/")[0] for k in expected if "/" in k})
     print(f"[build-portable-skills] Exported {skill_count} standalone skills ({len(expected)} files) -> {PORTABLE_SKILLS_ROOT}")

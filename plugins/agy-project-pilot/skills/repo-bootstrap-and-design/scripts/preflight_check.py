@@ -409,11 +409,32 @@ def audit_rules_and_customizations(root: Path) -> dict:
                         global_rule_bytes += pr.stat().st_size
 
     skills: list[str] = []
+    seen_skills: set[str] = set()
     for folder_name in (".agents", ".agent", "_agents", "_agent"):
         skills_dir = root / folder_name / "skills"
         if skills_dir.is_dir():
             for sk in sorted(skills_dir.glob("*/SKILL.md")):
-                skills.append(str(sk.relative_to(root)))
+                rel_sk = str(sk.relative_to(root))
+                if rel_sk not in seen_skills:
+                    seen_skills.add(rel_sk)
+                    skills.append(rel_sk)
+        skills_cfg = root / folder_name / "skills.json"
+        if skills_cfg.is_file():
+            try:
+                cfg_data = json.loads(skills_cfg.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                cfg_data = {}
+            for entry in (cfg_data.get("entries") or []) if isinstance(cfg_data, dict) else []:
+                raw_entry_path = entry.get("path") if isinstance(entry, dict) else None
+                if isinstance(raw_entry_path, str) and raw_entry_path.strip():
+                    ep = Path(raw_entry_path).expanduser()
+                    target_dir = ep if ep.is_absolute() else (root / ep)
+                    if target_dir.is_dir():
+                        for sk in sorted(target_dir.glob("*/SKILL.md")):
+                            rel_sk = str(sk.relative_to(root)) if sk.is_relative_to(root) else str(sk)
+                            if rel_sk not in seen_skills:
+                                seen_skills.add(rel_sk)
+                                skills.append(rel_sk)
 
     legacy_configs: list[str] = []
     for candidate in (".cursorrules", ".cursor/rules", "CLAUDE.md", ".claude", ".codex"):
@@ -448,6 +469,9 @@ def main() -> int:
     parser.add_argument("--root", default=".", help="Workspace root directory (default: current directory)")
     args = parser.parse_args()
 
+    if not Path(args.root).is_dir():
+        print(f"[preflight_check] Error: directory not found: {args.root}", file=sys.stderr)
+        return 2
     root = Path(args.root).resolve()
     print(f"=== Antigravity Project Preflight: {root.name} ===")
     print(f"Path: {root}\n")

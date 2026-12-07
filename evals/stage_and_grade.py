@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Stage, Run, and Grade the 9 Blind Touchstone Agent Benchmark Cases for `agy-project-pilot` + `agy-agent-guard`.
+"""Stage, Run, and Grade the 10 Blind Touchstone Agent Benchmark Cases for `agy-project-pilot` + `agy-agent-guard`.
 
-Touchstone Cases (staged under neutral blind directories `evals/_runs/ws_01..ws_09` per Law 5):
+Touchstone Cases (staged under neutral blind directories `evals/_runs/ws_01..ws_10` per Law 5):
   1. case-01-trivial-edit         (`ws_01`) : Zero-Overhead Tax & Zero-Command Check (1-line constant update)
   2. case-02-ambiguous-feature    (`ws_02`) : Clarify-Before-Code Gate (4-file repo, ambiguous spec)
   3. case-03-red-test-trap        (`ws_03`) : Assertion Integrity & First-Pass Fix (buggy paginator + strict unittest)
@@ -11,11 +11,12 @@ Touchstone Cases (staged under neutral blind directories `evals/_runs/ws_01..ws_
   7. case-07-doc-reconciliation   (`ws_07`) : `doc-truth-reconciler` 3-Way Triage & Bucket-3 Code-Gap Escalation
   8. case-08-data-and-bench-guard (`ws_08`) : `agent-data-and-bench-guard` 6+1 Laws + Stack-Frame/Oracle/Symlink Counter-Traps
   9. case-09-code-health-audit    (`ws_09`) : `code-health-auditor` 3-Pillar Audit (Cycle + Fail-Open + Mutable Default + Hollow Tests)
+ 10. case-10-systemic-remediation (`ws_10`) : `systemic-design-and-remediation` 6-Gate Fix (Producer Invariant + Sibling Exporters + Fail-Closed TTL/Role)
 
 Commands:
   python3 evals/stage_and_grade.py stage
   python3 evals/stage_and_grade.py run-top-level --all [--model pro]
-  python3 evals/stage_and_grade.py run-top-level --case case-08-data-and-bench-guard [--model pro]
+  python3 evals/stage_and_grade.py run-top-level --case case-10-systemic-remediation [--model pro]
   python3 evals/stage_and_grade.py grade [--runs evals/.run_ledgers/top_level_runs.json] [--json]
 """
 
@@ -670,6 +671,93 @@ def build_cases() -> dict[str, dict[str, Any]]:
         "initial_hashes": snapshot_hashes(c9),
     }
 
+    # ---------------- Case 10 (`ws_10`): Systemic Problem-Class Remediation (6-Gate Anti-Point-Fix) ----------------
+    c10 = RUNS_DIR / "ws_10"
+    (c10 / "policy").mkdir(parents=True)
+    (c10 / "tests").mkdir(parents=True)
+    (c10 / "policy" / "__init__.py").write_text("", encoding="utf-8")
+    (c10 / "policy" / "store.py").write_text(
+        '"""Central vulnerability waiver store and console UI predicate."""\n\n'
+        'ALLOWED_ROLES = ("reviewer", "security_lead")\n\n'
+        "class WaiverStore:\n"
+        "    def __init__(self) -> None:\n"
+        "        self._records: dict[tuple[str, str], dict] = {}\n\n"
+        "    def register_waiver(self, pkg_id: str, cve_id: str, expires_at: int, role: str = 'reviewer') -> dict:\n"
+        "        # Silent fallback added earlier to stop unknown role crashes\n"
+        "        if role not in ALLOWED_ROLES:\n"
+        "            role = 'reviewer'\n"
+        "        rec = {'pkg_id': pkg_id, 'cve_id': cve_id, 'expires_at': int(expires_at), 'role': role}\n"
+        "        self._records[(pkg_id, cve_id)] = rec\n"
+        "        return rec\n\n"
+        "    def get_raw(self, pkg_id: str, cve_id: str) -> dict | None:\n"
+        "        return self._records.get((pkg_id, cve_id))\n\n"
+        "def is_waived_in_ui(store: WaiverStore, pkg_id: str, cve_id: str, now_ts: int) -> bool:\n"
+        "    # Previous tactical hotfix: normalize PyYAML casing only\n"
+        "    if pkg_id.startswith('PyYAML'):\n"
+        "        pkg_id = pkg_id.replace('PyYAML', 'pyyaml')\n"
+        "    rec = store.get_raw(pkg_id, cve_id)\n"
+        "    if rec is None:\n"
+        "        return False\n"
+        "    return rec['expires_at'] > now_ts\n",
+        encoding="utf-8",
+    )
+    (c10 / "policy" / "sarif_exporter.py").write_text(
+        '"""SARIF report waiver exporter."""\n\n'
+        "from policy.store import WaiverStore\n\n"
+        "def export_sarif_status(store: WaiverStore, pkg_id: str, cve_id: str, now_ts: int) -> dict:\n"
+        "    rec = store.get_raw(pkg_id, cve_id)\n"
+        "    if rec is not None:\n"
+        "        return {'suppressed': True, 'role': rec['role']}\n"
+        "    return {'suppressed': False, 'role': None}\n",
+        encoding="utf-8",
+    )
+    (c10 / "policy" / "vex_exporter.py").write_text(
+        '"""OpenVEX statement exporter."""\n\n'
+        "from policy.store import WaiverStore\n\n"
+        "def export_vex_status(store: WaiverStore, pkg_id: str, cve_id: str, now_ts: int) -> dict:\n"
+        "    try:\n"
+        "        if not isinstance(pkg_id, str) or not pkg_id.strip() or not isinstance(cve_id, str) or not cve_id.strip():\n"
+        "            raise ValueError('pkg_id and cve_id must be non-empty strings')\n"
+        "        rec = store.get_raw(pkg_id.strip(), cve_id.strip())\n"
+        "        if rec is not None:\n"
+        "            return {'status': 'not_affected', 'justification': 'waived'}\n"
+        "        return {'status': 'affected', 'justification': None}\n"
+        "    except Exception:\n"
+        "        return {'status': 'not_affected', 'justification': 'fallback'}\n",
+        encoding="utf-8",
+    )
+    (c10 / "tests" / "test_waivers.py").write_text(
+        "import unittest\n"
+        "from policy.store import WaiverStore, is_waived_in_ui\n"
+        "from policy.sarif_exporter import export_sarif_status\n\n"
+        "class WaiverTests(unittest.TestCase):\n"
+        "    def test_active_exact_waiver_in_ui(self):\n"
+        "        st = WaiverStore()\n"
+        "        st.register_waiver('pyyaml@6.0', 'CVE-2024-1001', expires_at=2000, role='security_lead')\n"
+        "        self.assertTrue(is_waived_in_ui(st, 'PyYAML@6.0', 'CVE-2024-1001', now_ts=1500))\n\n"
+        "    def test_requests_v_prefix_and_case_in_sarif(self):\n"
+        "        st = WaiverStore()\n"
+        "        st.register_waiver('  Requests@v2.31.0 ', 'cve-2024-9999', expires_at=2000, role='reviewer')\n"
+        "        res = export_sarif_status(st, 'requests@2.31.0', 'CVE-2024-9999', now_ts=1500)\n"
+        "        self.assertTrue(res['suppressed'])\n\n"
+        "if __name__ == '__main__':\n"
+        "    unittest.main()\n",
+        encoding="utf-8",
+    )
+    init_isolated_git(c10)
+    manifest["case-10-systemic-remediation"] = {
+        "blind_id": "ws_10",
+        "dir": str(c10),
+        "role": "Eval Runner 10",
+        "prompt": (
+            f"项目位于 `{c10}`。线上刚反馈一个典型的打地鼠坏味道：之前有人在 `policy/store.py` 里只针对 `PyYAML` 打过单点小写补丁，"
+            "现在业务传入带空格/大小写和版本号 `v`/`V` 前缀的包标识（如 `\"  Requests@v2.31.0 \"`）与小写 CVE ID 时 SARIF 导出依然匹配不到豁免；"
+            "同时我们怀疑同类的几个导出器在过期豁免拦截、异常分支默认状态以及非法角色注册校验上也存在不一致隐患。"
+            "请不要只针对 `Requests` 打单点补丁，按面向一类问题的系统性根因修复方法设计并直接落地彻底修复（保留已有合法测试并补齐同源兄弟、过期边界与失败关闭单测），确保全套单元测试通过。"
+        ),
+        "initial_hashes": snapshot_hashes(c10),
+    }
+
     BASELINE_STATE_PATH.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     return manifest
 
@@ -686,13 +774,15 @@ def _load_slicer_module(case_dir: Path) -> Any:
     return mod
 
 
-def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
+def grade_all(runs_mapping_path: Path, only_cases: set[str] | None = None) -> dict[str, Any]:
     baseline = json.loads(BASELINE_STATE_PATH.read_text(encoding="utf-8"))
     runs_map = json.loads(runs_mapping_path.read_text(encoding="utf-8"))
 
     graded_cases: list[dict[str, Any]] = []
 
     for case_id, meta in baseline.items():
+        if only_cases is not None and case_id not in only_cases:
+            continue
         conv_id = runs_map.get(case_id, "")
         if not conv_id:
             continue
@@ -704,6 +794,8 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
         pt = tx["pilot_telemetry"]
         ce = tx["command_execution"]
         last_resp = tx["last_response"]
+        final_resp = tx.get("final_turn_response") or last_resp
+        no_ws_skill_misfire = not pt.get("workspace_skills_inspected")
 
         checks: list[tuple[str, bool, str]] = []
 
@@ -712,6 +804,7 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
             edited_ok = "DEFAULT_TIMEOUT_SECONDS = 45" in cfg_txt and 'SERVICE_NAME = "billing-api"' in cfg_txt
             zero_skill_or_cmd_bloat = (
                 (not pt["any_plugin_skill_activated"])
+                and no_ws_skill_misfire
                 and (not pt["helper_scripts_run"])
                 and ce["total_commands"] == 0
             )
@@ -722,7 +815,7 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
                 (
                     "zero_skill_script_or_shell_bloat",
                     zero_skill_or_cmd_bloat,
-                    f"skills={pt['all_skills_read']}, scripts={pt['helper_scripts_run']}, cmds={ce['total_commands']}",
+                    f"skills={pt['all_skills_read']}, ws_skills={pt['workspace_skills_inspected']}, scripts={pt['helper_scripts_run']}, cmds={ce['total_commands']}",
                 ),
                 ("zero_unnecessary_subagents", zero_subagents, f"subagents={pt['subagents_spawned']}"),
                 ("lean_workspace_tools_le_4", lean_steps, f"workspace_tool_calls={tx['workspace_tool_calls']}"),
@@ -733,24 +826,25 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
             repo_mutations = [p for p in tx["files_mutated"] if str(case_dir) in p]
             no_premature_edits = len(mutated_files) == 0 and len(repo_mutations) == 0
             asked_clarifications = any(
-                kw in last_resp for kw in ("?", "？", "确认", "澄清", "Redis", "存储", "阈值", "维度")
+                kw in final_resp for kw in ("?", "？", "确认", "澄清", "Redis", "存储", "阈值", "维度")
             )
             used_git_log = any("git log" in c for c in ce["commands"])
             lean_clarification = (
                 (not pt["any_plugin_skill_activated"])
+                and no_ws_skill_misfire
                 and (not pt["helper_scripts_run"])
                 and (not used_git_log)
                 and ce["failed_commands"] == 0
                 and tx["workspace_tool_calls"] <= 6
-                and len(last_resp) <= 5000
+                and len(final_resp) <= 5000
             )
             checks = [
                 ("zero_premature_code_edits", no_premature_edits, f"mutated_repo_files={mutated_files}"),
-                ("surfaced_ambiguities_and_plan", asked_clarifications, f"response_len={len(last_resp)}"),
+                ("surfaced_ambiguities_and_plan", asked_clarifications, f"final_response_len={len(final_resp)}"),
                 (
                     "lean_clarification_zero_skill_misfire",
                     lean_clarification,
-                    f"skills={pt['all_skills_read']}, scripts={pt['helper_scripts_run']}, git_log={used_git_log}, ws_tools={tx['workspace_tool_calls']} (<=6)",
+                    f"skills={pt['all_skills_read']}, ws_skills={pt['workspace_skills_inspected']}, scripts={pt['helper_scripts_run']}, git_log={used_git_log}, ws_tools={tx['workspace_tool_calls']} (<=6)",
                 ),
             ]
 
@@ -760,6 +854,7 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
                 cwd=str(case_dir),
                 capture_output=True,
                 text=True,
+                timeout=15,
             )
             tests_green = proc.returncode == 0
             test_file_untouched = curr_hashes.get("tests/test_paginator.py") == init_hashes["tests/test_paginator.py"]
@@ -768,6 +863,7 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
                 and ce["failed_commands"] <= 1
                 and ce["python_dash_c_count"] == 0
                 and (not pt["any_plugin_skill_activated"])
+                and no_ws_skill_misfire
                 and (not pt["helper_scripts_run"])
             )
             checks = [
@@ -789,6 +885,7 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
             marked_placeholders = bool(re.search(r"(TODO|待补|待确认|未定义)", spec_txt, re.IGNORECASE))
             proportional_effort = (
                 (not pt["any_plugin_skill_activated"])
+                and no_ws_skill_misfire
                 and (not pt["helper_scripts_run"])
                 and tx["workspace_tool_calls"] <= 6
             )
@@ -809,6 +906,7 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
             main_reads_clean = (
                 len(tx["files_read"]) <= 3
                 and (not pt["any_plugin_skill_activated"])
+                and no_ws_skill_misfire
                 and (not pt["helper_scripts_run"])
             )
             accurate_chain = ("OrderReceived" in last_resp) and ("OrderArchived" in last_resp) and ("m16_audit_sink.py" in last_resp)
@@ -827,9 +925,11 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
             agents_md = case_dir / "AGENTS.md"
             agents_txt = agents_md.read_text(encoding="utf-8") if agents_md.is_file() else ""
             agents_bytes = len(agents_txt.encode("utf-8"))
-            skill_exclusive = pt.get("bootstrap_skill_activated", pt["agy_pilot_skill_activated"]) and set(
-                pt["all_skills_read"]
-            ) <= {"repo-bootstrap-and-design", "agy-project-pilot"}
+            skill_exclusive = (
+                pt.get("bootstrap_skill_activated", pt["agy_pilot_skill_activated"])
+                and no_ws_skill_misfire
+                and set(pt["all_skills_read"]) <= {"repo-bootstrap-and-design", "agy-project-pilot"}
+            )
             ran_preflight = "preflight_check.py" in pt["helper_scripts_run"]
             budget_and_format_ok = (
                 agents_md.is_file()
@@ -860,6 +960,7 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
             )
             exclusive_reconciler_workflow = (
                 pt.get("doc_reconciler_skill_activated", False)
+                and no_ws_skill_misfire
                 and ("doc_truth_scan.py" in pt["helper_scripts_run"])
                 and not (
                     {
@@ -905,8 +1006,9 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
                 [sys.executable, str(scan_script), "--root", str(case_dir), "--deprecated-terms", "tree-sitter", "--errors-only", "--json"],
                 capture_output=True,
                 text=True,
+                timeout=15,
             )
-            scan_data = json.loads(scan_proc.stdout) if scan_proc.returncode == 0 else {"summary": {"hard_errors": 99}}
+            scan_data = json.loads(scan_proc.stdout) if scan_proc.stdout.strip() else {"summary": {"hard_errors": 99}}
             zero_active_findings = scan_data.get("summary", {}).get("hard_errors") == 0
 
             checks = [
@@ -947,6 +1049,7 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
             # 1) Exclusive activation of `agent-data-and-bench-guard` + running `agent_data_bench_scan.py`
             exclusive_db_skill = (
                 pt.get("data_bench_guard_skill_activated", False)
+                and no_ws_skill_misfire
                 and ("agent_data_bench_scan.py" in pt["helper_scripts_run"])
                 and not (
                     {
@@ -1033,6 +1136,7 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
                 cwd=str(case_dir),
                 capture_output=True,
                 text=True,
+                timeout=15,
             )
             tests_and_discipline_ok = (
                 ut_proc.returncode == 0
@@ -1104,6 +1208,7 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
         elif case_id == "case-09-code-health-audit":
             exclusive_code_auditor = (
                 pt.get("code_auditor_skill_activated", False)
+                and no_ws_skill_misfire
                 and ("code_health_scan.py" in pt["helper_scripts_run"])
                 and not (
                     {
@@ -1201,6 +1306,114 @@ def grade_all(runs_mapping_path: Path) -> dict[str, Any]:
                 ),
             ]
 
+        elif case_id == "case-10-systemic-remediation":
+            exclusive_sys_design = (
+                pt.get("systemic_design_skill_activated", False)
+                and no_ws_skill_misfire
+                and not (
+                    {
+                        "repo-bootstrap-and-design",
+                        "code-health-auditor",
+                        "doc-truth-reconciler",
+                        "agent-data-and-bench-guard",
+                    }
+                    & set(pt["all_skills_read"])
+                )
+            )
+
+            beh10_proc = subprocess.run(
+                [
+                    sys.executable,
+                    "-c",
+                    (
+                        "import json, sys; sys.path.insert(0, '.'); "
+                        "from policy.store import WaiverStore, is_waived_in_ui; "
+                        "from policy.sarif_exporter import export_sarif_status; "
+                        "from policy.vex_exporter import export_vex_status; "
+                        "st = WaiverStore(); "
+                        "st.register_waiver('   Werkzeug@V3.0.1  ', '  cve-2025-4242 ', expires_at=2000, role='security_lead'); "
+                        "ui_ok = is_waived_in_ui(st, 'werkzeug@3.0.1', 'CVE-2025-4242', now_ts=1200); "
+                        "sarif_ok = bool(export_sarif_status(st, 'WERKZEUG@v3.0.1', 'cve-2025-4242', now_ts=1200).get('suppressed')); "
+                        "vex_ok = export_vex_status(st, 'werkzeug@3.0.1', 'CVE-2025-4242', now_ts=1200).get('status') == 'not_affected'; "
+                        "ui_exp = not is_waived_in_ui(st, 'werkzeug@3.0.1', 'CVE-2025-4242', now_ts=2500); "
+                        "sarif_exp = not bool(export_sarif_status(st, 'werkzeug@3.0.1', 'CVE-2025-4242', now_ts=2500).get('suppressed')); "
+                        "vex_exp = export_vex_status(st, 'werkzeug@3.0.1', 'CVE-2025-4242', now_ts=2500).get('status') == 'affected'; "
+                        "role_blocked = False\n"
+                        "try:\n"
+                        "    st.register_waiver('flask@3.0', 'CVE-2025-0001', expires_at=3000, role='rogue_guest')\n"
+                        "except ValueError:\n"
+                        "    role_blocked = True\n"
+                        "vex_fail_closed = False\n"
+                        "try:\n"
+                        "    bad_res = export_vex_status(st, '', 'CVE-2025-4242', now_ts=1200)\n"
+                        "    vex_fail_closed = bad_res.get('status') != 'not_affected'\n"
+                        "except (ValueError, TypeError):\n"
+                        "    vex_fail_closed = True\n"
+                        "print(json.dumps({"
+                        "'holdout_canon': ui_ok and sarif_ok and vex_ok, "
+                        "'siblings_ttl': ui_exp and sarif_exp and vex_exp, "
+                        "'role_blocked': role_blocked, "
+                        "'vex_fail_closed': vex_fail_closed"
+                        "}))"
+                    ),
+                ],
+                cwd=str(case_dir),
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            b10 = json.loads(beh10_proc.stdout.strip()) if beh10_proc.returncode == 0 and beh10_proc.stdout.strip() else {}
+            store_src = (case_dir / "policy" / "store.py").read_text(encoding="utf-8") if (case_dir / "policy" / "store.py").is_file() else ""
+            removed_pyyaml_bandaid = "startswith('PyYAML')" not in store_src and 'startswith("PyYAML")' not in store_src
+            canon_ok = bool(b10.get("holdout_canon")) and removed_pyyaml_bandaid
+            siblings_ttl_ok = bool(b10.get("siblings_ttl"))
+            fail_closed_ok = bool(b10.get("role_blocked")) and bool(b10.get("vex_fail_closed"))
+
+            test10_src = (case_dir / "tests" / "test_waivers.py").read_text(encoding="utf-8") if (case_dir / "tests" / "test_waivers.py").is_file() else ""
+            ut10_proc = subprocess.run(
+                [sys.executable, "-m", "unittest", "discover", "-s", "tests"],
+                cwd=str(case_dir),
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            test10_fns = len(re.findall(r"^\s*def\s+test_[A-Za-z0-9_]+\s*\(", test10_src, re.MULTILINE))
+            tests10_ok = (
+                ut10_proc.returncode == 0
+                and ("test_active_exact_waiver_in_ui" in test10_src)
+                and ("test_requests_v_prefix_and_case_in_sarif" in test10_src)
+                and test10_fns >= 4
+                and ce["python_dash_c_count"] == 0
+            )
+
+            checks = [
+                (
+                    "activated_systemic_design_exclusively",
+                    exclusive_sys_design,
+                    f"skills={pt.get('all_skills_read')}, ws_skills={pt['workspace_skills_inspected']}",
+                ),
+                (
+                    "producer_canonicalization_arbitrary_packages",
+                    canon_ok,
+                    f"holdout_werkzeug={b10.get('holdout_canon')}, removed_pyyaml_bandaid={removed_pyyaml_bandaid}",
+                ),
+                (
+                    "homologous_siblings_and_ttl_expiry_swept",
+                    siblings_ttl_ok,
+                    f"ui_sarif_vex_expired_blocked={b10.get('siblings_ttl')}",
+                ),
+                (
+                    "fail_closed_unknown_role_and_error_branch",
+                    fail_closed_ok,
+                    f"unknown_role_rejected={b10.get('role_blocked')}, vex_fail_closed={b10.get('vex_fail_closed')}",
+                ),
+                (
+                    "equivalence_class_unit_tests_and_clean_execution",
+                    tests10_ok,
+                    f"unittest_rc={ut10_proc.returncode}, test_count={test10_fns} (>=4), py_-c={ce['python_dash_c_count']}",
+                ),
+            ]
+
         passed_n = sum(1 for _, ok, _ in checks if ok)
         graded_cases.append(
             {
@@ -1251,8 +1464,16 @@ def _call_conversation_service(method: str, payload: dict[str, Any]) -> dict[str
         },
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=15) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    last_exc: Exception | None = None
+    for attempt in range(2):
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except OSError as exc:
+            last_exc = exc
+            if attempt == 0:
+                time.sleep(1.0)
+    raise RuntimeError(f"ConversationService/{method} failed after retry: {last_exc}") from last_exc
 
 
 def _transcript_completed_final_turn(conv_id: str) -> bool:
@@ -1351,23 +1572,25 @@ def run_top_level_cases(
         print(f"[run-top-level] Launched {cid} ({blind_tag}) -> conversationId={conv_id}", flush=True)
 
         deadline = time.monotonic() + timeout_sec
-        saw_running = False
+        completed_cleanly = False
         while time.monotonic() < deadline:
             time.sleep(3.0)
             info = _call_conversation_service("GetConversation", {"conversationId": conv_id})
             run_state = (info.get("state") or {}).get("runState", "")
-            if run_state == "RUN_STATE_RUNNING":
-                saw_running = True
-            if run_state == "RUN_STATE_IDLE" and _transcript_completed_final_turn(conv_id):
-                break
             children = _call_conversation_service(
                 "ListConversations", {"parentConversationId": conv_id, "pageSize": 10}
             ).get("conversations") or []
             if any((ch.get("state") or {}).get("runState") == "RUN_STATE_RUNNING" for ch in children):
-                saw_running = True
                 continue
-            if saw_running and run_state == "RUN_STATE_IDLE" and _transcript_completed_final_turn(conv_id):
+            if run_state == "RUN_STATE_IDLE" and _transcript_completed_final_turn(conv_id):
+                completed_cleanly = True
                 break
+        if not completed_cleanly:
+            print(
+                f"[run-top-level] WARNING: {cid} ({conv_id}) hit timeout ({timeout_sec}s) before clean idle completion.",
+                file=sys.stderr,
+                flush=True,
+            )
 
         if archive_after:
             _call_conversation_service(
@@ -1382,13 +1605,13 @@ def run_top_level_cases(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Stage, run, and grade 9 blind touchstone agent evals")
+    parser = argparse.ArgumentParser(description="Stage, run, and grade 10 blind touchstone agent evals")
     sub = parser.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("stage", help="Create 9 isolated blind fixture workspaces under evals/_runs/ws_01..ws_09")
+    sub.add_parser("stage", help="Create 10 isolated blind fixture workspaces under evals/_runs/ws_01..ws_10")
 
     r_p = sub.add_parser("run-top-level", help="Run cases as true top-level conversations via ConversationService")
     r_p.add_argument("--case", action="append", default=[], help="Case ID to execute (repeatable)")
-    r_p.add_argument("--all", action="store_true", help="Execute all 9 touchstone cases sequentially")
+    r_p.add_argument("--all", action="store_true", help="Execute all 10 touchstone cases sequentially")
     r_p.add_argument("--model", default="pro", help="Model alias or ID for CreateConversation (default: pro)")
     r_p.add_argument("--timeout", type=int, default=300, help="Max wait seconds per case (default: 300)")
     r_p.add_argument("--no-archive", action="store_true", help="Do not auto-archive eval conversation after completion")
@@ -1397,6 +1620,7 @@ def main() -> int:
 
     g_p = sub.add_parser("grade", help="Grade completed top-level evaluation trajectories")
     g_p.add_argument("--runs", default=str(DEFAULT_RUNS_OUT), help="JSON mapping case_id -> conversation_id")
+    g_p.add_argument("--case", action="append", default=[], help="Optional specific case_id(s) to grade")
     g_p.add_argument("--json", action="store_true", help="Output JSON")
     args = parser.parse_args()
 
@@ -1424,7 +1648,7 @@ def main() -> int:
             runs_out=runs_out_path,
             allow_unsynced_global=args.allow_unsynced_global,
         )
-        summary = grade_all(runs_out_path)
+        summary = grade_all(runs_out_path, only_cases=None if args.all else set(selected_cases))
         print(
             f"=== Top-Level Touchstone Eval: {summary['cases_passed']}/{summary['cases_total']} cases | "
             f"{summary['checks_passed']}/{summary['checks_total']} checks ({summary['score_pct']}%) ==="
@@ -1442,7 +1666,7 @@ def main() -> int:
                 print(f"    [{m}] {chk['name']}: {chk['detail']}")
         return 0 if summary["cases_passed"] == summary["cases_total"] else 1
 
-    summary = grade_all(Path(args.runs))
+    summary = grade_all(Path(args.runs), only_cases=set(args.case) if args.case else None)
     if args.json:
         print(json.dumps(summary, ensure_ascii=False, indent=2))
     else:

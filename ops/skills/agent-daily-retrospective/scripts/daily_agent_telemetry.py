@@ -23,6 +23,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import urllib.parse
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -61,7 +62,9 @@ SUBAGENT_CREATED_RE = re.compile(
     re.DOTALL,
 )
 EXIT_LINE_RE = re.compile(r"^Command exited with code (\d+)\b", re.MULTILINE)
-READ_FILE_HEADER_RE = re.compile(r"^(?:Partial read \(lines |Showing lines \d+-\d+ of \d+)", re.MULTILINE)
+READ_FILE_HEADER_RE = re.compile(
+    r"\A(?:(?:Created|Completed) At:[^\n]*\n)*(?:Partial read \(lines |Showing lines \d+-\d+ of \d+)"
+)
 EPERM_OUTPUT_RE = re.compile(
     r"(Operation not permitted|PermissionError:\s*\[Errno 1\])",
     re.IGNORECASE,
@@ -140,7 +143,12 @@ def is_system_or_scratch_path(fpath: str) -> bool:
 def infer_repo_root_for_path(fpath: str, cache: dict[str, str | None]) -> str | None:
     if is_system_or_scratch_path(fpath):
         return None
-    p = Path(fpath)
+    try:
+        p = Path(fpath).resolve()
+    except OSError:
+        p = Path(fpath)
+    if is_system_or_scratch_path(str(p)):
+        return None
     start_dir = p if p.is_dir() else p.parent
     dir_key = str(start_dir)
     if dir_key in cache:
@@ -158,13 +166,13 @@ def infer_repo_root_for_path(fpath: str, cache: dict[str, str | None]) -> str | 
         if len(cur.parts) == 3 and cur.parts[1] == "Volumes":
             break
         if any((cur / marker).exists() for marker in PROJECT_MARKERS):
-            found = str(cur)
+            found = str(cur.resolve())
             break
         cur = cur.parent
 
     if found is None and not is_ephemeral and start_dir.exists() and len(start_dir.parts) >= 4:
         if start_dir.parts[1] == "Volumes":
-            found = str(Path(*start_dir.parts[:4]))
+            found = str(Path(*start_dir.parts[:4]).resolve())
     for v in visited:
         cache[v] = found
     return found
@@ -215,6 +223,7 @@ def _empty_raw_conv(conv_id: str, tpath: Path) -> dict[str, Any]:
         "project_votes": Counter(),
         "window_events": 0,
         "corrupt_lines": 0,
+        "is_subagent_source": False,
         "user_turns_total": 0,
         "user_turns_window": 0,
         "first_user_prompt": "",
@@ -228,6 +237,7 @@ def _empty_raw_conv(conv_id: str, tpath: Path) -> dict[str, Any]:
         "skills_activated": [],
         "references_read": [],
         "mutated_files": Counter(),
+        "mutated_last_line": {},
         "commands_total": 0,
         "failed_commands": 0,
         "eperm_hits": 0,
@@ -243,6 +253,7 @@ def _record_tool_call(
     in_window: bool,
     repo_cache: dict[str, str | None],
     pending_cmds: list[str],
+    jsonl_line: int,
 ) -> str:
     name = str(tc.get("name") or "unknown")
     raw_args = tc.get("args") or {}
@@ -267,7 +278,9 @@ def _record_tool_call(
                 not is_system_or_scratch_path(fpath)
                 and not any(fpath.replace("\\", "/").startswith(pfx) for pfx in EPHEMERAL_ROOT_PREFIXES)
             ):
-                rec["mutated_files"][fpath] += 1
+                norm_mut = str(Path(fpath).resolve()) if Path(fpath).exists() else fpath
+                rec["mutated_files"][norm_mut] += 1
+                rec["mutated_last_line"][norm_mut] = jsonl_line
 
     if not in_window:
         return name
@@ -292,6 +305,7 @@ def parse_single_transcript(
     window_start: datetime,
     window_end: datetime,
     repo_cache: dict[str, str | None],
+    incremental: bool = False,
 ) -> dict[str, Any]:
     rec = _empty_raw_conv(conv_id, tpath)
     try:
@@ -300,10 +314,11 @@ def parse_single_transcript(
         return rec
 
     file_mtime_dt = datetime.fromtimestamp(tpath.stat().st_mtime, tz=timezone.utc)
+    last_seen_dt: datetime | None = None
     last_agent_summary = ""
     pending_cmds: list[str] = []
 
-    for raw_line in lines:
+    for lineno, raw_line in enumerate(lines, start=1):
         if not raw_line.strip():
             continue
         try:
@@ -314,8 +329,11 @@ def parse_single_transcript(
         if not isinstance(step, dict):
             continue
 
-        step_dt = parse_iso_utc(str(step.get("created_at") or "")) or file_mtime_dt
-        in_window = window_start <= step_dt <= window_end
+        parsed_dt = parse_iso_utc(str(step.get("created_at") or ""))
+        if parsed_dt is not None:
+            last_seen_dt = parsed_dt
+        step_dt = parsed_dt or last_seen_dt or file_mtime_dt
+        in_window = (window_start < step_dt <= window_end) if incremental else (window_start <= step_dt <= window_end)
         stype = str(step.get("type") or "")
         content = str(step.get("content") or "")
 
@@ -330,15 +348,19 @@ def parse_single_transcript(
                     for uri in sub_info.get("workspaceUris") or []:
                         u_str = str(uri)
                         if u_str.startswith("file://"):
-                            wpath = u_str[len("file://") :]
-                            if wpath not in rec["workspace_uris"]:
-                                rec["workspace_uris"].append(wpath)
-                            rec["project_votes"][wpath] += 4
+                            raw_wpath = urllib.parse.unquote(u_str[len("file://") :])
+                            canon_wpath = infer_repo_root_for_path(raw_wpath, repo_cache) or str(Path(raw_wpath).resolve())
+                            if canon_wpath not in rec["workspace_uris"]:
+                                rec["workspace_uris"].append(canon_wpath)
+                            rec["project_votes"][canon_wpath] += 4
 
         if in_window:
             rec["window_events"] += 1
 
         if stype == "USER_INPUT":
+            src_tag = str(step.get("source") or "")
+            if rec["user_turns_total"] == 0 and src_tag in {"AGENT", "SUBAGENT", "SYSTEM"}:
+                rec["is_subagent_source"] = True
             rec["user_turns_total"] += 1
             cleaned_req = clean_user_text(content)
             if cleaned_req and not rec["first_user_prompt"]:
@@ -350,6 +372,7 @@ def parse_single_transcript(
                     rec["user_corrections"].append(
                         {
                             "step_index": int(step.get("step_index") or -1),
+                            "jsonl_line": lineno,
                             "timestamp": step_dt.astimezone(SHANGHAI_TZ).isoformat(timespec="seconds"),
                             "user_snippet": compact_one_line(cleaned_req, 200),
                             "preceding_agent_action": last_agent_summary or "(none recorded)",
@@ -359,7 +382,7 @@ def parse_single_transcript(
         elif stype == "PLANNER_RESPONSE":
             tcs = step.get("tool_calls") or []
             called_names = [
-                _record_tool_call(tc, rec, in_window, repo_cache, pending_cmds)
+                _record_tool_call(tc, rec, in_window, repo_cache, pending_cmds, lineno)
                 for tc in tcs
                 if isinstance(tc, dict)
             ]
@@ -378,9 +401,10 @@ def parse_single_transcript(
                 rec["output_tokens"] += int(step.get("output_tokens") or 0)
 
         elif stype == "GENERIC" and in_window:
-            if READ_FILE_HEADER_RE.search(content):
+            if READ_FILE_HEADER_RE.match(content):
                 continue
-            m_exit = EXIT_LINE_RE.search(content)
+            header_prefix = content.split("Command output:", 1)[0]
+            m_exit = EXIT_LINE_RE.search(header_prefix)
             if m_exit:
                 exit_code = int(m_exit.group(1))
                 last_cmd = pending_cmds.pop(0) if pending_cmds else "(command unavailable)"
@@ -397,6 +421,8 @@ def parse_single_transcript(
                         err_tail = compact_one_line(cmd_out_body, 160)
                         rec["command_failures"].append(
                             {
+                                "step_index": int(step.get("step_index") or -1),
+                                "jsonl_line": lineno,
                                 "exit_code": exit_code,
                                 "command": compact_one_line(last_cmd, 150),
                                 "is_eperm": is_eperm,
@@ -450,7 +476,11 @@ def build_tree_rollups(
             continue
 
         root_rec = raw_map.get(root_id, members[0])
-        is_orphan_subagent = root_id in all_children
+        is_orphan_subagent = (
+            (root_id in all_children)
+            or (root_rec["user_turns_total"] == 0)
+            or bool(root_rec["is_subagent_source"])
+        )
         fresh_in = sum(m["fresh_input_tokens"] for m in members)
         cache_rd = sum(m["cache_read_tokens"] for m in members)
         out_tok = sum(m["output_tokens"] for m in members)
@@ -459,6 +489,7 @@ def build_tree_rollups(
 
         tools: Counter[str] = Counter()
         mutated: Counter[str] = Counter()
+        mutated_lines: dict[str, int] = {}
         subagents: Counter[str] = Counter()
         swarms: Counter[str] = Counter()
         skills: list[str] = []
@@ -470,6 +501,7 @@ def build_tree_rollups(
         for m in members:
             tools.update(m["tool_counts"])
             mutated.update(m["mutated_files"])
+            mutated_lines.update(m["mutated_last_line"])
             subagents.update(m["subagent_spawns"])
             swarms.update(m["swarm_actions"])
             for s in m["skills_activated"]:
@@ -512,6 +544,7 @@ def build_tree_rollups(
                 "subagents_spawned": dict(subagents),
                 "swarm_actions": dict(swarms),
                 "mutated_files": dict(mutated),
+                "mutated_last_line": mutated_lines,
                 "command_failures": cmd_fails[:6],
                 "user_corrections": corrections,
             }
@@ -600,6 +633,9 @@ def extract_badcase_slices(trees: list[dict[str, Any]]) -> dict[str, list[dict[s
             corrections.append(
                 {
                     "root_conversation_id": cid,
+                    "conversation_id": corr.get("conversation_id", cid),
+                    "step_index": corr.get("step_index", -1),
+                    "jsonl_line": corr.get("jsonl_line", 1),
                     "project": proj,
                     "timestamp": corr["timestamp"],
                     "user_snippet": corr["user_snippet"],
@@ -615,6 +651,7 @@ def extract_badcase_slices(trees: list[dict[str, Any]]) -> dict[str, list[dict[s
                         "project": proj,
                         "file": fpath,
                         "mutations_in_session": count,
+                        "last_mutation_jsonl_line": t["mutated_last_line"].get(fpath, 1),
                         "session_failed_commands": t["failed_commands"],
                         "skills_activated": t["skills_activated"],
                         "prompt_hint": t["first_user_prompt"],
@@ -849,13 +886,13 @@ def render_markdown_digest(digest: dict[str, Any]) -> str:
     lines.append(f"### 2.1 User Corrections (`{len(slices['user_correction_incidents'])}`)")
     for item in slices["user_correction_incidents"]:
         lines.append(
-            f"- [{item['root_conversation_id'][:8]}](conversation://{item['root_conversation_id']}) (`{item['project']}`, `{item['timestamp']}`): User=`\"{item['user_snippet']}\"` <= Prior=`{item['preceding_agent_action']}`"
+            f"- [{item['root_conversation_id'][:8]}](conversation://{item['root_conversation_id']}) (`{item['project']}`, `{item['timestamp']}`, step=`{item['step_index']}`, line=`L{item['jsonl_line']}`): User=`\"{item['user_snippet']}\"` <= Prior=`{item['preceding_agent_action']}`"
         )
 
     lines.append(f"### 2.2 Same-File Churn / Suspected Point-Fix Loops (`{len(slices['same_file_churn_hotspots'])}`)")
     for item in slices["same_file_churn_hotspots"]:
         lines.append(
-            f"- [{item['root_conversation_id'][:8]}](conversation://{item['root_conversation_id']}) (`{item['project']}`): `{item['file']}` mutated **`{item['mutations_in_session']}x`** (failed_cmds=`{item['session_failed_commands']}`, skills=`{item['skills_activated']}`)"
+            f"- [{item['root_conversation_id'][:8]}](conversation://{item['root_conversation_id']}) (`{item['project']}`, line=`L{item['last_mutation_jsonl_line']}`): `{item['file']}` mutated **`{item['mutations_in_session']}x`** (failed_cmds=`{item['session_failed_commands']}`, skills=`{item['skills_activated']}`)"
         )
 
     lines.append(f"### 2.3 Command, Sandbox `EPERM` & `python3 -c` Friction (`{len(slices['command_and_sandbox_friction'])}`)")
@@ -927,12 +964,17 @@ def main() -> int:
     cutoff_epoch = window_start.timestamp() - 86400.0
     candidates = discover_candidate_transcripts(brain_dirs, cutoff_epoch)
     repo_cache: dict[str, str | None] = {}
+    is_incremental = window_mode.startswith("watermark_")
     raw_map = {
-        cid: parse_single_transcript(cid, tpath, window_start, now_utc, repo_cache)
+        cid: parse_single_transcript(cid, tpath, window_start, now_utc, repo_cache, incremental=is_incremental)
         for cid, tpath in candidates
     }
     trees = build_tree_rollups(raw_map, args.project_filter)
-    summary = aggregate_fleet_summary(trees, wm_state.get("last_summary"))
+    duration_h = round((now_utc - window_start).total_seconds() / 3600.0, 2)
+    allow_delta = (not args.project_filter) and (
+        is_incremental or abs(duration_h - float(wm_state.get("last_duration_hours") or 24.0)) <= 6.0
+    )
+    summary = aggregate_fleet_summary(trees, wm_state.get("last_summary") if allow_delta else None)
     badcase_slices = extract_badcase_slices(trees)
     active_projects = [p["project"] for p in summary["per_project"]]
     git_pulse = scan_git_fix_pulse(active_projects, window_start)
@@ -940,7 +982,6 @@ def main() -> int:
     end_sh = now_utc.astimezone(SHANGHAI_TZ)
     start_sh = window_start.astimezone(SHANGHAI_TZ)
     report_date = end_sh.strftime("%Y-%m-%d")
-    duration_h = round((now_utc - window_start).total_seconds() / 3600.0, 2)
 
     digest: dict[str, Any] = {
         "window": {
@@ -986,7 +1027,8 @@ def main() -> int:
         save_watermark_atomic(
             wm_path,
             {
-                "last_window_end_utc": now_utc.isoformat(timespec="seconds"),
+                "last_window_end_utc": now_utc.isoformat(),
+                "last_duration_hours": duration_h,
                 "last_report_date_shanghai": report_date,
                 "updated_at_shanghai": end_sh.isoformat(timespec="seconds"),
                 "last_summary": summary,

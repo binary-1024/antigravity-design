@@ -4,11 +4,26 @@
 
 ---
 
+## [0.7.1] - 2026-12-07
+
+### 新增 (Added)
+- **第 10 道顶层全盲试金石评测题（`case-10-systemic-remediation` / `ws_10`）**：在 [`evals/stage_and_grade.py`](./evals/stage_and_grade.py) 中新增无提示词泄题的反单点修补盲测沙箱，检验 `systemic-design-and-remediation` 精准单点激活、源头规范化（含未曝光 `Werkzeug@V3.0.1` 泛化用例与旧 `PyYAML` 单点补丁熵减清除）、同源三导出器（UI / SARIF / OpenVEX）过期豁免拦截及非法角色/异常分支 Fail-Closed 闭环（全套盲测扩展至 `10` 题 / `46` 项检查）。
+- **第 38 项离线确定性防回归检查（`H27`）**：在 [`evals/test_plugin_and_scripts.py`](./evals/test_plugin_and_scripts.py) 中覆盖 CommonMark 代码围栏附加属性（```` ```python title="app.py" ````）极性不变性、`reports/daily/` 运行态目录豁免、四大扫描器非法 `--root` 退出码 `2`、`.agents/skills.json` 探针识别、便携包宿主去耦合及 `ws_01..ws_10` 10 题沙箱构建校验。
+
+### 修复与加固 (Fixed & Hardened)
+- **修复遥测与文档扫描器 4 项 `P0` 边界缺陷**（由 `v0.7.0` 全仓反事实代码深读检出）：
+  - [`daily_agent_telemetry.py`](./ops/skills/agent-daily-retrospective/scripts/daily_agent_telemetry.py)：统一生产端 `infer_repo_root_for_path()`、`workspaceUris`（补齐 URL `unquote`）与 `--project-filter` 的 `Path.resolve()` 规范化坐标（修复 macOS 软链路径下过滤漏数）；将水位线改为全精度 UTC 时间戳配合增量模式左开右闭区间 `(window_start, window_end]` 及无时间戳事件前序时间继承（消除秒级边界双算与跨天老事件漂移）；修复无用户轮次/子代理源孤儿子代理识别，并在 `badcase_slices` 中透出物理行号 `jsonl_line` 与 `step_index`；
+  - [`doc_truth_scan.py`](./plugins/agy-project-pilot/skills/doc-truth-reconciler/scripts/doc_truth_scan.py) 及同源扫描器：排除 `.gitignore` 运行态目录 `reports/daily/` 并为 `[跨仓实证]` 豁免链接行号检查；升级 `FENCE_OPEN_RE` 支持 CommonMark 代码围栏附加属性且严格要求闭合围栏无尾随属性（消除代码块极性翻转）；统一四大扫描器在 `--root` 目录不存在时返回退出码 `2`。
+- **五插件技能 + 治理仓复盘技能路由对称化与工具链加固**：
+  - 补齐 `repo-bootstrap-and-design`、`doc-truth-reconciler`、`agent-data-and-bench-guard` 与 `agent-daily-retrospective` YAML `Do NOT activate` 的双向对称互指；在 [`build-portable-skills.py`](./scripts/build-portable-skills.py) 中清理便携包内 Antigravity 内置技能引用并升级临时目录原子替换；在 [`preflight_check.py`](./plugins/agy-project-pilot/skills/repo-bootstrap-and-design/scripts/preflight_check.py) 中支持 `.agents/skills.json` 工作区技能发现；在 [`sync-global.sh`](./scripts/sync-global.sh) 增加并发互斥目录锁、在 `.githooks/*` 增加沙箱可写性探测；全量对齐 `docs/*` 长文档至 `v0.7.1` 账实真值。
+
+---
+
 ## [0.7.0] - 2026-12-07
 
 ### 新增 (Added)
 - **面向一类问题的系统性方案与根因修复设计技能 [`systemic-design-and-remediation`](./plugins/agy-project-pilot/skills/systemic-design-and-remediation/SKILL.md)**（配套反打地鼠手册 [`anti-bandaid-patterns-and-cases.md`](./plugins/agy-project-pilot/skills/systemic-design-and-remediation/references/anti-bandaid-patterns-and-cases.md)）：
-  - 基于跨两仓真实修复实证（`security-agent` 严格 `fix:` 单点补丁率 `66.7%`，`security-guard` 单点与返工占比 `54.5%`），采用**「常驻微门禁 + 按需 6 道硬关卡」双层联动架构**：在 `rules/AGENTS.md`（`2,482 / 2,500 B`）压入生产者契约不变量与同源对称清扫微门禁，并在技能层建立 **6-Gate 协议**（改动定级与等价类升维防过度工程、源头不变量归位、同源兄弟与对称逆路径必查台账、双层确定性与反魔法阈值悬崖、分支熵减与二阶副作用门禁、三维等价类验证矩阵）及六大伪装补丁红队自检清单，同步导出至顶层跨 Agent 便携包 `skills/`。
+  - 基于跨两仓真实修复实证（`security-agent` 严格 `fix:` 单点补丁率 `66.7%`，`security-guard` 单点与返工占比 `54.5%`），采用**「常驻微门禁 + 按需 6 道硬关卡」双层联动架构**：在 `rules/AGENTS.md`（`2,481 / 2,500 B`）压入生产者契约不变量与同源对称清扫微门禁，并在技能层建立 **6-Gate 协议**（改动定级与等价类升维防过度工程、源头不变量归位、同源兄弟与对称逆路径必查台账、双层确定性与反魔法阈值悬崖、分支熵减与二阶副作用门禁、三维等价类验证矩阵）及六大伪装补丁红队自检清单，同步导出至顶层跨 Agent 便携包 `skills/`。
 - **治理仓工作区级每日遥测与坏味道自进化技能 [`agent-daily-retrospective`](./ops/skills/agent-daily-retrospective/SKILL.md)**（通过 [`.agents/skills.json`](./.agents/skills.json) 仅在本仓及绑定定时任务生效，业务仓 `0` 常驻开销）：
   - 新增零第三方依赖增量遥测聚合与异常切片器 [`daily_agent_telemetry.py`](./ops/skills/agent-daily-retrospective/scripts/daily_agent_telemetry.py) 与诊断量表 [`diagnostic-rubric.md`](./ops/skills/agent-daily-retrospective/references/diagnostic-rubric.md)，支持 `--since-last-run` 原子水位线补齐、父子 Subagent 归树、`/compact` 摘要头去噪、五类高摩擦坏味道自动切片与当日活跃仓库 Git `fix:` 脉搏扫描，动态输出至当前工作区 `reports/daily/<YYYY-MM-DD>.md`。
 - **确定性门禁扩展至 `37 / 37 (100.0%)`**：新增 `S11`（反单点修补 6 关卡与微门禁不变量）与 `H26`（增量水位线、父子归树、`/compact` 去噪与坏味道切片校验）。

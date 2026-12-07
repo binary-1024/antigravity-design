@@ -207,7 +207,7 @@ TAIL_APPEND_HEADING_RE = re.compile(
 )
 
 HEADING_LINE_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
-FENCE_OPEN_RE = re.compile(r"^\s*(`{3,}|~{3,})\s*([A-Za-z0-9_+-]*)\s*$")
+FENCE_OPEN_RE = re.compile(r"^\s*(`{3,}|~{3,})([^\n]*)$")
 MD_LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 INLINE_CODE_RE = re.compile(r"(?<!`)`([^`\n]{2,140})`(?!`)")
 PATH_ANCHOR_RE = re.compile(r"^(.+?)(?:#L(\d+)(?:-L?(\d+))?|:(\d+)(?:-\d+)?)$")
@@ -402,6 +402,8 @@ def run_git(cwd: Path, *args: str, timeout: int = 8) -> tuple[int, str]:
 
 
 def should_ignore(rel_parts: tuple[str, ...]) -> bool:
+    if len(rel_parts) >= 2 and rel_parts[0] == "reports" and rel_parts[1] == "daily":
+        return True
     for idx, part in enumerate(rel_parts[:-1]):
         if part in IGNORE_DIRS:
             return True
@@ -594,7 +596,9 @@ def build_repo_index(root: Path) -> tuple[dict[str, list[str]], CodeTruthIndex]:
         dirnames[:] = [
             d
             for d in sorted(dirnames)
-            if d not in IGNORE_DIRS and not (d.startswith(".") and d not in {".agents", ".github"})
+            if d not in IGNORE_DIRS
+            and not (rel_dir_path == Path("reports") and d == "daily")
+            and not (d.startswith(".") and d not in {".agents", ".github"})
         ]
         if rel_dir_path != Path("."):
             posix_dir = rel_dir_path.as_posix()
@@ -660,15 +664,20 @@ def parse_markdown_sections(lines: list[str]) -> tuple[list[DocSection], set[int
         if fm:
             marker_str = fm.group(1)
             marker_char = marker_str[0]
+            tail_info = fm.group(2) or ""
             if not in_fence:
-                in_fence = True
-                fence_marker = marker_char
-                fence_len = len(marker_str)
-                fence_lang = (fm.group(2) or "").lower()
-                fence_start = idx
-                fenced_lines.add(idx)
-                continue
-            if marker_char == fence_marker and len(marker_str) >= fence_len and not fm.group(2):
+                if marker_char == "`" and "`" in tail_info:
+                    pass
+                else:
+                    in_fence = True
+                    fence_marker = marker_char
+                    fence_len = len(marker_str)
+                    stripped_info = tail_info.strip()
+                    fence_lang = stripped_info.split()[0].lower() if stripped_info else ""
+                    fence_start = idx
+                    fenced_lines.add(idx)
+                    continue
+            elif marker_char == fence_marker and len(marker_str) >= fence_len and not tail_info.strip():
                 in_fence = False
                 fenced_lines.add(idx)
                 fenced_blocks.append(FencedBlock(lang=fence_lang, start_line=fence_start, end_line=idx))
@@ -1328,7 +1337,7 @@ def scan_single_doc(
                 raw_target, doc_rel, layer, root, truth, is_markdown_link=True
             )
             if err_kind and norm_path:
-                exempted = is_planned_exempt or is_hist_exempt
+                exempted = is_planned_exempt or is_hist_exempt or is_ext_exempt
                 dedup = (err_kind, norm_path, exempted)
                 if dedup not in seen_keys:
                     seen_keys.add(dedup)

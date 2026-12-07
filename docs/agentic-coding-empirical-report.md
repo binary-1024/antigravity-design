@@ -19,7 +19,7 @@
 >   - 3.2 基于当期日志缺口的 4 项优化建议（均已于 `v0.3.0–v0.5.0` 落地闭环） (`L271-L292`)
 <!-- agy-toc:end -->
 
-> **实证基线范围 `[跨仓实证 / Cross-Repo]`**（历史研究基线快照）：`2026-11-28` 至 `2026-12-03`（锁定 `v0.0.1 → v0.2.0` 阶段 `194` 段真实会话与 `security-guard` 等外部业务仓时点真值；后续 `v0.3.0 → v0.6.0` 双插件四技能演进与全盲评测请见 [methodology-and-design-rationale.md](./methodology-and-design-rationale.md) 与 [version-evolution-benchmarks.md](./version-evolution-benchmarks.md)）  
+> **实证基线范围 `[跨仓实证 / Cross-Repo]`**（历史研究基线快照）：`2026-11-28` 至 `2026-12-03`（锁定 `v0.0.1 → v0.2.0` 阶段 `194` 段真实会话与 `security-guard` 等外部业务仓时点真值；后续 `v0.3.0 → v0.7.1` 双插件五技能、治理仓遥测复盘技能演进与 10 题全盲评测请见 [methodology-and-design-rationale.md](./methodology-and-design-rationale.md) 与 [version-evolution-benchmarks.md](./version-evolution-benchmarks.md)）  
 > **核验数据源**：
 > 1. **主力业务仓 ``security-guard`` (`docs/STATUS.md`)**：`37` 次 Git 提交（`41e7fa0` → `0fd4538`，净跨度 `86.6` 小时），构建 `65` 个 Python 核心模块（`56,198` 净 LoC）、`26` 个前端源码文件（`14,813` 净 LoC）、`53` 个前后端测试文件（`42,805` 净 LoC）与 `86` 个密封靶标 + `12` 例 `Canary` 金丝雀集；
 > 2. **元工程方法论插件仓 [`antigravity-design`](../README.md)**（全局插件 `agy-project-pilot` 与 `doc-truth-reconciler`）：`10` 次 Git 提交、跨越 `v0.0.1 → v0.0.2 → v0.1.0 → v0.2.0` 四个正式版本，含 `18` 项确定性静态测试与 `Case 01`–`Case 07` 独立沙箱真机盲测；

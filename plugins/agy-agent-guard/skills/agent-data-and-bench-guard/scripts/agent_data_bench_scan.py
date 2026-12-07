@@ -861,7 +861,7 @@ def _scan_jsonl_roundtrip_and_bloat(
                 except OSError:
                     raw_lines = []
                 candidate_dirs = [jf.parent.as_posix()]
-                for sub_name in ("cases", "case_docs", "docs", "items"):
+                for sub_name in ("cases", "case_docs", "dossiers", "docs", "items", "corpus", "datasets"):
                     sub_d = jf.parent / sub_name
                     if sub_d.is_dir():
                         candidate_dirs.append(sub_d.as_posix())
@@ -1835,7 +1835,11 @@ def scan_repository(
             continue
 
         dirnames[:] = sorted(
-            d for d in dirnames if d not in IGNORE_DIRS and not (cur / d).is_symlink()
+            d
+            for d in dirnames
+            if d not in IGNORE_DIRS
+            and not (rel_cur == "reports" and d == "daily")
+            and not (cur / d).is_symlink()
         )
         for fn in sorted(filenames):
             fp = cur / fn
@@ -1916,6 +1920,10 @@ def main() -> int:
     )
     parser.add_argument("--json", action="store_true", help="Emit structured JSON report")
     args = parser.parse_args()
+
+    if not Path(args.root).is_dir():
+        print(f"[agent_data_bench_scan] Error: directory not found: {args.root}", file=sys.stderr)
+        return 2
 
     extra_bench = [x.strip() for x in args.bench_dirs.split(",") if x.strip()]
     extra_data = [x.strip() for x in args.data_dirs.split(",") if x.strip()]

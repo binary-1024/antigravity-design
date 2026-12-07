@@ -13,7 +13,7 @@ antigravity-design/
 ├── .gitignore                               # 沙箱运行目录、虚拟环境、本地评测台账与每日遥测日报忽略规则
 ├── .agents/
 │   └── skills.json                          # 本仓工作区级技能挂载清单（仅在本仓及绑定本仓的定时任务生效，业务仓零常驻）
-├── CHANGELOG.md                             # 全版本发布记录与升级指南（v0.0.1 -> v0.7.0）
+├── CHANGELOG.md                             # 全版本发布记录与升级指南（v0.0.1 -> v0.7.1）
 ├── VERSION                                  # 当前语义化版本号（与双插件 plugin.json 严格一致）
 ├── docs/
 │   ├── methodology-and-design-rationale.md  # 十六大工程设计点、演进动机与收敛方法论档案
@@ -25,10 +25,10 @@ antigravity-design/
 │       └── antigravity-community-guide-notes.md # 早期外部社区实战文章读书笔记归档
 ├── evals/
 │   ├── README.md                            # 评测套件运行指南
-│   ├── test_plugin_and_scripts.py           # 37 项离线确定性测试（双插件规范、便携包同步校验、五技能门禁、三大扫描器、每日增量遥测切片器与本仓自检）
-│   ├── stage_and_grade.py                   # 9 道中性盲测目录（ws_01..ws_09）顶层会话运行器与判分器
+│   ├── test_plugin_and_scripts.py           # 38 项离线确定性测试（双插件规范、便携包同步校验、五技能对称门禁、三大扫描器、每日增量遥测切片器与本仓自检）
+│   ├── stage_and_grade.py                   # 10 道中性盲测目录（ws_01..ws_10）顶层会话运行器与判分器
 │   └── reports/                             # 历次发版实测基准与回归报告归档
-│       ├── README.md                        # 版本评测报告归档导航索引（v0.0.1 -> v0.6.0）
+│       ├── README.md                        # 版本评测报告归档导航索引（v0.0.1 -> v0.7.1）
 │       └── v0.6.0-dual-plugin-and-code-health.md # v0.6.0 双插件与代码健康度 9 题全盲真机评测报告
 ├── ops/
 │   └── skills/
@@ -81,7 +81,7 @@ antigravity-design/
 2. **外部跨 Agent 自由取用（唯一事实源自动导出）**
    - 日常只在 `plugins/` 下维护唯一一份源码；运行 `python3 scripts/build-portable-skills.py` 自动导出顶层 [skills/](./skills/README.md) 并将脚本调用路径改写为通用的 `~/.agents/skills/<skill>/scripts/...`；
    - 其他 Agent 用户可直接通过 `npx skills add binary-1024/antigravity-design -g`（全套）或 `npx skills add binary-1024/antigravity-design@code-health-auditor -g`（单技能），以及手动复制到 `~/.agents/skills/` 按需启用。
-3. **常驻底线 + 五大专职技能按需激活**
+3. **常驻底线 + 五大插件技能与治理仓复盘技能按需激活**
    - **常驻底线（`<= 2.5 KB`）**：[rules/AGENTS.md](./plugins/agy-project-pilot/rules/AGENTS.md) 仅保留日常高频纪律（小改动免多余命令、模糊需求先确认、反单点修补源头契约微门禁与同源对称清扫、严禁删改断言、提交前副作用三查、沙盒 `EPERM` 零盲目重试、文档原位更新与按需加载总原则）；
    - **通用软件工程四技能（`agy-project-pilot`）**：
      - [repo-bootstrap-and-design](./plugins/agy-project-pilot/skills/repo-bootstrap-and-design/SKILL.md)：多栈环境探针、精简项目 `AGENTS.md` 生成、五阶段设计、前端 UI、Swarm 分工与长方案防编造；
@@ -91,19 +91,19 @@ antigravity-design/
    - **Agent 垂直工程护栏（`agy-agent-guard`）**：
      - [agent-data-and-bench-guard](./plugins/agy-agent-guard/skills/agent-data-and-bench-guard/SKILL.md)：由 `agent_data_bench_scan.py` 守护双层案件数据契约、切片行号与省略标记同步、动态反引号围栏、盲测防泄题与软链接安全；
    - **治理仓工作区专属复盘技能（`.agents/skills.json` -> `ops/skills/`，业务仓 `0` 常驻负担）**：
-     - [agent-daily-retrospective](./ops/skills/agent-daily-retrospective/SKILL.md)：配合北京时间 `02:00` 定时任务或手动触发，由 `daily_agent_telemetry.py` 基于增量水位线扫描跨项目 `transcript(_full).jsonl` 轨迹（父子 Subagent 归树、`/compact` 摘要去噪、五类高摩擦坏味道切片与当日 Git `fix:` 脉搏），在当前运行工作区的 `reports/daily/<YYYY-MM-DD>.md` 输出诊断与规则自进化处方。
+     - [agent-daily-retrospective](./ops/skills/agent-daily-retrospective/SKILL.md)：配合北京时间 `02:00` 定时任务或手动触发，由 `daily_agent_telemetry.py` 基于增量水位线扫描跨项目 `transcript(_full).jsonl` 轨迹（父子 Subagent 归树、`/compact` 摘要去噪、四类高摩擦坏味道切片与当日 Git `fix:` 脉搏），在当前运行工作区的 `reports/daily/<YYYY-MM-DD>.md` 输出诊断与规则自进化处方。
 
 ---
 
 ## 3. 日常迭代与发版工作流
 
 ```bash
-# 1. 修改 plugins/ 后同步刷新跨 Agent 便携包并运行全量 37 项确定性门禁测试
+# 1. 修改 plugins/ 后同步刷新跨 Agent 便携包并运行全量 38 项确定性门禁测试
 python3 scripts/build-portable-skills.py
 python3 evals/test_plugin_and_scripts.py
 
 # 2. 一键发版（自动更新双插件版本、重算便携 skills/、跑满门禁测试、原子提交打 Tag 并同步本机全局双插件）
-./scripts/release.sh 0.7.0 "新增反单点修补系统性设计技能、每日增量遥测复盘工作区技能与沙箱/触发门禁加固"
+./scripts/release.sh 0.7.1 "全仓审计加固：修复遥测/围栏四项边界缺陷、对齐五技能反向路由并新增第 10 道盲测题"
 
 # 3. 普通提交后手动或通过 .githooks 自动同步本机全局双插件
 ./scripts/sync-global.sh

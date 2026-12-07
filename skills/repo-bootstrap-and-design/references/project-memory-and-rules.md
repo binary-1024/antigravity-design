@@ -1,6 +1,6 @@
 # Repo-Specific `AGENTS.md` & Fact-Locked Spec Pipeline
 
-Load this runbook **ONLY** when curating a repository's `AGENTS.md` boundaries or authoring a **large (`3+` source files or `3,000+` words) fact-locked technical spec / RFC**. *(For Antigravity customization loading priority or `.agents/` formats, consult built-in `agy-customizations`.)*
+Load this runbook **ONLY** when curating a repository's `AGENTS.md` boundaries or authoring a **large (`3+` source files or `3,000+` words) fact-locked technical spec / RFC**.
 
 ---
 

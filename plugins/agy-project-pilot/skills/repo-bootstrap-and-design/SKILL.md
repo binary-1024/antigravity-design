@@ -11,8 +11,10 @@ description: >-
   visualizations, planning swarms, or authoring large multi-source RFCs.
   Do NOT activate for trivial edits, initial ambiguity clarification, short single-file
   specs, general Antigravity CLI/IDE help, 1-to-N methodology or problem-class bug
-  remediation design (use `systemic-design-and-remediation`), or full-repo code quality
-  evaluation (use `code-health-auditor` for codebase evaluation).
+  remediation design (use `systemic-design-and-remediation`), full-repo code quality
+  evaluation (use `code-health-auditor`), living documentation drift cleanup (use
+  `doc-truth-reconciler`), or Agent dataset / blind-benchmark contract checks (use
+  `agent-data-and-bench-guard`).
 ---
 
 # Repo Bootstrap & Design Workflows (`repo-bootstrap-and-design`)

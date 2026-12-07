@@ -2,8 +2,8 @@
 """Deterministic Static, Helper-Script & Zero-False-Positive Evaluation Suite for `agy-project-pilot` + `agy-agent-guard`.
 
 Evaluates three deterministic dimensions without burning LLM tokens:
-  A. Static Plugin & Portable Distribution Quality across both plugins and all 4 skills
-  B. Helper Script Recall across polyglot bootstrap, living-doc, code-health, data-contract, slicer, and blind-benchmark archetypes
+  A. Static Plugin & Portable Distribution Quality across both plugins and all 5 plugin skills (+ 1 workspace ops skill)
+  B. Helper Script Recall across polyglot bootstrap, living-doc, code-health, data-contract, slicer, daily telemetry, and blind-benchmark archetypes
   C. Precision / Zero-False-Positive Counter-Controls & Transcript Telemetry Accuracy
 
 Usage:
@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -1560,12 +1561,16 @@ def run_all_checks() -> dict[str, Any]:
     portable_paths_clean = all(
         ("~/.agents/skills/" in (PORTABLE_SKILLS_DIR / s / "SKILL.md").read_text(encoding="utf-8"))
         and ("~/.gemini/config/plugins/" not in (PORTABLE_SKILLS_DIR / s / "SKILL.md").read_text(encoding="utf-8"))
+        and ("antigravity-guide" not in (PORTABLE_SKILLS_DIR / s / "SKILL.md").read_text(encoding="utf-8"))
+        and ("agy-customizations" not in (PORTABLE_SKILLS_DIR / s / "SKILL.md").read_text(encoding="utf-8"))
         for s in actual_portable_skills
     )
+    portable_ref_mem = PORTABLE_SKILLS_DIR / "repo-bootstrap-and-design" / "references" / "project-memory-and-rules.md"
+    portable_refs_clean = portable_ref_mem.is_file() and ("agy-customizations" not in portable_ref_mem.read_text(encoding="utf-8"))
     sync_sh_txt = (REPO_ROOT / "scripts" / "sync-global.sh").read_text(encoding="utf-8")
     sync_sh_non_comment = "\n".join(ln for ln in sync_sh_txt.splitlines() if not ln.lstrip().startswith("#"))
     host_isolated = ("agy-project-pilot" in sync_sh_non_comment) and ("agy-agent-guard" in sync_sh_non_comment) and (".agents/skills" not in sync_sh_non_comment)
-    s10_ok = rc_pb == 0 and actual_portable_skills == expected_portable_skills and portable_paths_clean and host_isolated
+    s10_ok = rc_pb == 0 and actual_portable_skills == expected_portable_skills and portable_paths_clean and portable_refs_clean and host_isolated
     record(
         "S10_portable_agent_skills_parity_and_isolation",
         "static_quality",
@@ -1629,10 +1634,18 @@ def run_all_checks() -> dict[str, Any]:
         base = Path(tmp)
         brain = base / "brain"
         proj_a = base / "proj_a"
-        (proj_a / ".git").mkdir(parents=True)
+        proj_a.mkdir(parents=True)
+        init_git_repo(proj_a)
         target_py = proj_a / "src" / "parser.py"
         target_py.parent.mkdir(parents=True)
         target_py.write_text("x = 1\n", encoding="utf-8")
+        subprocess.run(["git", "add", "-A"], cwd=str(proj_a), check=True, timeout=5)
+        subprocess.run(["git", "commit", "-q", "-m", "fix: first patch", "--date=2026-12-07T01:20:00Z"], cwd=str(proj_a), check=True, timeout=5, env={**os.environ, "GIT_COMMITTER_DATE": "2026-12-07T01:20:00Z"})
+        target_py.write_text("x = 2\n", encoding="utf-8")
+        subprocess.run(["git", "add", "-A"], cwd=str(proj_a), check=True, timeout=5)
+        subprocess.run(["git", "commit", "-q", "-m", "fix: second patch", "--date=2026-12-07T01:30:00Z"], cwd=str(proj_a), check=True, timeout=5, env={**os.environ, "GIT_COMMITTER_DATE": "2026-12-07T01:30:00Z"})
+        proj_symlink = base / "proj_a_alias"
+        proj_symlink.symlink_to(proj_a)
         out_reports = proj_a / "reports" / "daily"
 
         parent_logs = brain / "conv-parent-01" / ".system_generated" / "logs"
@@ -1701,7 +1714,7 @@ def run_all_checks() -> dict[str, Any]:
             {
                 "step_index": 5,
                 "type": "USER_INPUT",
-                "created_at": "2026-12-07T01:15:00Z",
+                "created_at": "2026-12-07T02:00:00.450000Z",
                 "content": "<USER_REQUEST>不对，别改这个文件了，又在打地鼠小修小补</USER_REQUEST>",
             },
         ]
@@ -1736,15 +1749,35 @@ def run_all_checks() -> dict[str, Any]:
         parent_tpath.write_text("\n".join(json.dumps(e, ensure_ascii=False) for e in parent_events) + "\n", encoding="utf-8")
         child_tpath.write_text("\n".join(json.dumps(e, ensure_ascii=False) for e in child_events) + "\n", encoding="utf-8")
 
+        orphan_logs = brain / "conv-orphan-sub" / ".system_generated" / "logs"
+        orphan_logs.mkdir(parents=True)
+        (orphan_logs / "transcript.jsonl").write_text(
+            json.dumps(
+                {
+                    "step_index": 0,
+                    "type": "PLANNER_RESPONSE",
+                    "created_at": "2026-12-07T01:05:00Z",
+                    "input_tokens": 400,
+                    "cache_read_tokens": 1600,
+                    "output_tokens": 100,
+                    "tool_calls": [{"name": "read_file", "args": {"Path": json.dumps(str(proj_symlink / "src" / "parser.py"))}}],
+                }
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+
         rc_r1, out_r1 = run_py(
             DAILY_TELEMETRY_SCRIPT,
             "--brain-dir",
             str(brain),
             "--output-dir",
             str(out_reports),
+            "--project-filter",
+            str(proj_symlink),
             "--since-last-run",
             "--now",
-            "2026-12-07T02:00:00Z",
+            "2026-12-07T02:00:00.450000Z",
             "--write-digest",
             "--update-watermark",
             "--json",
@@ -1752,8 +1785,9 @@ def run_all_checks() -> dict[str, Any]:
         d_r1 = json.loads(out_r1) if rc_r1 == 0 and out_r1.strip() else {}
         s_r1 = d_r1.get("summary", {})
         sl_r1 = d_r1.get("badcase_slices", {})
+        gp_r1 = d_r1.get("git_fix_pulse", [])
 
-        # Append one clean post-watermark turn and verify incremental catch-up + delta
+        # Append one clean post-watermark turn and verify half-open incremental catch-up (0 double-count of 02:00:00.450000Z) + delta
         with parent_tpath.open("a", encoding="utf-8") as fh:
             fh.write(
                 json.dumps(
@@ -1780,13 +1814,18 @@ def run_all_checks() -> dict[str, Any]:
         )
         d_r2 = json.loads(out_r2) if rc_r2 == 0 and out_r2.strip() else {}
         s_r2 = d_r2.get("summary", {})
+        corr_item = (sl_r1.get("user_correction_incidents") or [{}])[0]
+        repeat_fix_ok = bool(gp_r1 and gp_r1[0].get("fix_commit_count") == 2 and gp_r1[0].get("repeat_fix_files"))
 
         h26_ok = (
             retro_manifest_ok
             and rc_r1 == 0
             and s_r1.get("top_level_conversations") == 1
-            and s_r1.get("active_subagent_transcripts") == 1
+            and s_r1.get("active_subagent_transcripts") == 2
             and s_r1.get("steering", {}).get("user_corrections") == 1
+            and corr_item.get("step_index") == 5
+            and int(corr_item.get("jsonl_line") or 0) >= 6
+            and repeat_fix_ok
             and len(sl_r1.get("same_file_churn_hotspots", [])) == 1
             and s_r1.get("commands", {}).get("eperm_retry_violation_sessions") == 1
             and s_r1.get("commands", {}).get("python_dash_c_violations") == 1
@@ -1803,11 +1842,82 @@ def run_all_checks() -> dict[str, Any]:
             "script_coverage",
             h26_ok,
             (
-                f"ws_manifest={retro_manifest_ok}, tree=1+1({s_r1.get('top_level_conversations')}+{s_r1.get('active_subagent_transcripts')}), "
-                f"corr={s_r1.get('steering', {}).get('user_corrections')}, churn={len(sl_r1.get('same_file_churn_hotspots', []))}, "
-                f"inc_mode={d_r2.get('window', {}).get('mode')}, inc_turns={s_r2.get('user_turns')}"
+                f"ws_manifest={retro_manifest_ok}, tree=1+2({s_r1.get('top_level_conversations')}+{s_r1.get('active_subagent_transcripts')}), "
+                f"corr={s_r1.get('steering', {}).get('user_corrections')}(line={corr_item.get('jsonl_line')}), "
+                f"repeat_fix={repeat_fix_ok}, inc_turns={s_r2.get('user_turns')}"
             ),
         )
+
+    # --- H27: Symmetric 5-skill routing matrix, CommonMark fence attributes, `reports/daily` ignore, fail-closed `--root` & 10-case blind stage ---
+    all_5_plugin_skills = {
+        "repo-bootstrap-and-design": SKILL_DIR / "SKILL.md",
+        "systemic-design-and-remediation": SYSTEMIC_DESIGN_SKILL_DIR / "SKILL.md",
+        "code-health-auditor": CODE_AUDIT_SKILL_DIR / "SKILL.md",
+        "doc-truth-reconciler": RECONCILER_SKILL_DIR / "SKILL.md",
+        "agent-data-and-bench-guard": DATA_BENCH_SKILL_DIR / "SKILL.md",
+    }
+    sym_matrix_ok = True
+    for sname, spath in all_5_plugin_skills.items():
+        fm_m = re.match(r"^---\n(.*?)\n---\n", spath.read_text(encoding="utf-8"), re.DOTALL)
+        fm_txt = fm_m.group(1) if fm_m else ""
+        if not all(sib in fm_txt for sib in all_5_plugin_skills if sib != sname):
+            sym_matrix_ok = False
+    retro_fm_m = re.match(r"^---\n(.*?)\n---\n", retro_md, re.DOTALL)
+    retro_fm_txt = retro_fm_m.group(1) if retro_fm_m else ""
+    retro_sym_ok = all(sib in retro_fm_txt for sib in all_5_plugin_skills)
+
+    missing_dir = str(REPO_ROOT / "_nonexistent_agy_root_probe_xyz")
+    fail_closed_roots_ok = all(
+        run_py(sc, "--root", missing_dir)[0] == 2
+        for sc in (DOC_SCAN_SCRIPT, CODE_HEALTH_SCAN_SCRIPT, DATA_BENCH_SCAN_SCRIPT, PREFLIGHT_SCRIPT)
+    )
+    rc_pf_self, out_pf_self = run_py(PREFLIGHT_SCRIPT, "--root", str(REPO_ROOT))
+    pf_ws_skill_ok = rc_pf_self == 0 and "ops/skills/agent-daily-retrospective/SKILL.md" in out_pf_self
+
+    with tempfile.TemporaryDirectory(prefix="agy_eval_fence_daily_") as tmp:
+        p = Path(tmp)
+        init_git_repo(p)
+        (p / "src").mkdir()
+        (p / "src" / "app.py").write_text("def real_entry() -> int:\n    return 1\n", encoding="utf-8")
+        (p / "README.md").write_text(
+            "# Demo Service\n\n"
+            '```python title="src/app.py" {1-2}\n'
+            "# Heading inside code block that must NOT invert fence polarity\n"
+            "phantom_inside_code_fence_xyz()\n"
+            "```\n\n"
+            "Active verified symbol `real_entry()` and real dead call `truly_missing_outside_fence()`.\n",
+            encoding="utf-8",
+        )
+        (p / "reports" / "daily").mkdir(parents=True)
+        (p / "reports" / "daily" / "2026-12-07.md").write_text(
+            "# Daily Runtime Report\n\nDead link [gone](./does_not_exist_at_all.py) inside ephemeral daily folder.\n",
+            encoding="utf-8",
+        )
+        rc_fd, out_fd = run_py(DOC_SCAN_SCRIPT, "--root", str(p), "--json")
+        d_fd = json.loads(out_fd) if rc_fd == 0 and out_fd.strip() else {}
+        fd_targets = [f["target"] for f in d_fd.get("findings", []) if not f["exempted"]]
+        fence_and_daily_ok = (
+            "truly_missing_outside_fence" in fd_targets
+            and "phantom_inside_code_fence_xyz" not in fd_targets
+            and not any("does_not_exist_at_all" in t for t in fd_targets)
+        )
+
+    rc_st10, out_st10 = run_py(REPO_ROOT / "evals" / "stage_and_grade.py", "stage")
+    ws10_staged_ok = (
+        rc_st10 == 0
+        and "Staged 10 blind touchstone workspaces" in out_st10
+        and (REPO_ROOT / "evals" / "_runs" / "ws_10" / "policy" / "store.py").is_file()
+    )
+    h27_ok = sym_matrix_ok and retro_sym_ok and fail_closed_roots_ok and pf_ws_skill_ok and fence_and_daily_ok and ws10_staged_ok
+    record(
+        "H27_symmetric_routing_fence_polarity_root_exit2_and_ws10_stage",
+        "script_coverage",
+        h27_ok,
+        (
+            f"sym_5x4={sym_matrix_ok}, retro_sym={retro_sym_ok}, root_exit2={fail_closed_roots_ok}, "
+            f"pf_skills_json={pf_ws_skill_ok}, fence_daily={fence_and_daily_ok}, ws10={ws10_staged_ok}"
+        ),
+    )
 
     # --- S07: Self-dogfooding gate on `antigravity-design` repository itself ---
     rc_self, out_self = run_py(DOC_SCAN_SCRIPT, "--root", str(REPO_ROOT), "--json")

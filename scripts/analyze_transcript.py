@@ -3,11 +3,11 @@
 
 Parses Antigravity `.system_generated/logs/transcript.jsonl` (auto-upgrading to
 `transcript_full.jsonl` when present) to produce objective telemetry for evaluating
-the dual-plugin `agy-project-pilot` + `agy-agent-guard` suite (4 skills, 5 scanners/helpers):
+the dual-plugin `agy-project-pilot` + `agy-agent-guard` suite (5 plugin skills + 1 workspace ops skill, 6 helpers):
   - Step & turn counts, tool call distribution
   - Token usage (`input_tokens`, `output_tokens`, `cache_read_tokens`, cache ratio)
   - Command failure, `python3 -c` violation & sandbox `EPERM` retry friction
-  - 4-skill progressive disclosure audit (`SKILL.md`, `references/*`, all 5 helper scripts)
+  - 5-skill progressive disclosure audit (`SKILL.md`, `references/*`, all 6 helper scripts)
   - Subagent (`research`, `browser`, `self`) & `swarm` delegation audit
   - User mid-flight correction / re-steering signals
 
@@ -44,6 +44,7 @@ HELPER_SCRIPTS = (
     "code_health_scan.py",
     "doc_truth_scan.py",
     "agent_data_bench_scan.py",
+    "daily_agent_telemetry.py",
 )
 
 CORRECTION_PATTERNS = re.compile(
@@ -52,7 +53,9 @@ CORRECTION_PATTERNS = re.compile(
 )
 PYTHON_DASH_C_RE = re.compile(r"(?:^|[;&|\s])python3?\s+-c\b")
 EXIT_NONZERO_LINE_RE = re.compile(r"^Command exited with code [1-9]\d*\b", re.MULTILINE)
-READ_FILE_HEADER_RE = re.compile(r"^(?:Partial read \(lines |Showing lines \d+-\d+ of \d+)", re.MULTILINE)
+READ_FILE_HEADER_RE = re.compile(
+    r"\A(?:(?:Created|Completed) At:[^\n]*\n)*(?:Partial read \(lines |Showing lines \d+-\d+ of \d+)"
+)
 EPERM_OUTPUT_RE = re.compile(
     r"(Operation not permitted|PermissionError:\s*\[Errno 1\])",
     re.IGNORECASE,
@@ -207,7 +210,8 @@ def analyze_transcript_file(jsonl_path: Path) -> dict[str, Any]:
                         last_turn_text = qs_json
 
         elif stype == "GENERIC":
-            if not READ_FILE_HEADER_RE.search(content) and EXIT_NONZERO_LINE_RE.search(content):
+            header_prefix = content.split("Command output:", 1)[0]
+            if not READ_FILE_HEADER_RE.match(content) and EXIT_NONZERO_LINE_RE.search(header_prefix):
                 failed_commands += 1
                 cmd_out_body = content.split("Command output:", 1)[-1]
                 non_pass_body = "\n".join(

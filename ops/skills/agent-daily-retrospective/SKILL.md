@@ -6,10 +6,13 @@ description: >-
   conversation trajectories (`transcript.jsonl`) into `<cwd>/reports/daily/YYYY-MM-DD.md`
   (每日或按需生成 Agent 使用遥测统计、坏味道切片诊断与规则/技能自进化改进日报).
   Activate ONLY when running the scheduled 02:00 daily retrospective or when the user
-  explicitly asks to summarize, audit, or review recent Agent usage statistics,
-  token/cache efficiency, user-correction friction, or recurring Agent behavioral
-  problems across sessions. Do NOT activate during ordinary feature development,
-  plugin/skill authoring, codebase health audits, documentation GC, or benchmark grading.
+  explicitly asks to generate/review recent Agent usage telemetry, token/KV-cache
+  efficiency, or multi-session `transcript.jsonl` friction reports (`reports/daily/`).
+  Do NOT activate for 1-to-N methodology or problem-class bug remediation design (use
+  `systemic-design-and-remediation`), 0-to-1 repo bootstrapping (use
+  `repo-bootstrap-and-design`), codebase health audits (use `code-health-auditor`),
+  documentation GC (use `doc-truth-reconciler`), dataset/benchmark contract checks
+  (use `agent-data-and-bench-guard`), or single-lesson archival (use `agent-kb`).
 ---
 
 # Agent Daily Telemetry & Problem-Class Retrospective
@@ -22,15 +25,15 @@ Produces an evidence-backed Agent operational report in **`<cwd>/reports/daily/<
 
 **NEVER** bulk-read raw `transcript.jsonl` / `transcript_full.jsonl` files manually to count turns or tokens. Run [daily_agent_telemetry.py](./scripts/daily_agent_telemetry.py) once from the active project root (`<cwd>`):
 
-- **Scheduled 02:00 Run or Incremental Catch-Up (Fleet-Wide across all active projects, saved to `<cwd>/reports/daily/`)**:
+- **Scheduled 02:00 Run or Incremental Catch-Up (when `<cwd>` is `antigravity-design`, or pass the absolute script path when invoking from another project workspace)**:
   ```bash
-  python3 /Volumes/ds_harness/gemini-space/antigravity-design/ops/skills/agent-daily-retrospective/scripts/daily_agent_telemetry.py --output-dir reports/daily --since-last-run --write-digest --update-watermark
+  python3 ops/skills/agent-daily-retrospective/scripts/daily_agent_telemetry.py --output-dir reports/daily --since-last-run --write-digest --update-watermark
   ```
 - **On-Demand Rolling Window (e.g., last 24h or 168h without advancing the scheduled watermark)**:
   ```bash
-  python3 /Volumes/ds_harness/gemini-space/antigravity-design/ops/skills/agent-daily-retrospective/scripts/daily_agent_telemetry.py --output-dir reports/daily --since-hours 24 --write-digest
+  python3 ops/skills/agent-daily-retrospective/scripts/daily_agent_telemetry.py --output-dir reports/daily --since-hours 24 --write-digest
   ```
-- **Single-Project Scoped Run (when invoked inside a specific project `<cwd>` and the user asks to inspect ONLY that project)**:
+- **Single-Project Scoped Run (when invoked inside a specific project `<cwd>` to inspect ONLY that project)**:
   ```bash
   python3 /Volumes/ds_harness/gemini-space/antigravity-design/ops/skills/agent-daily-retrospective/scripts/daily_agent_telemetry.py --output-dir reports/daily --since-hours 24 --project-filter . --write-digest
   ```
@@ -38,7 +41,7 @@ Produces an evidence-backed Agent operational report in **`<cwd>/reports/daily/<
 ### Step 2: Targeted Evidence Verification (Bounded Context Budget)
 
 1. Read the stdout Markdown digest (and `<cwd>/reports/daily/.telemetry_digest_<YYYY-MM-DD>.json` ONLY if deeper per-session fields are needed).
-2. **Bounded Spot-Check (`<= 3` slices max)**: If `badcase_slices` surfaces high-severity incidents (user mid-flight corrections, `>= 4x` same-file churn loops, `EPERM` retry violations, or complex unguided sessions), inspect **at most 2–3 targeted line ranges** (`<= 80` lines each) in `~/.gemini/antigravity/brain/<conv-id>/.system_generated/logs/transcript.jsonl` around the flagged `step_index` to confirm *why* the Agent erred.
+2. **Bounded Spot-Check (`<= 3` slices max)**: If `badcase_slices` surfaces high-severity incidents (user mid-flight corrections, `>= 4x` same-file churn loops, `EPERM` retry violations, or complex unguided sessions), inspect **at most 2–3 targeted line ranges** (`<= 80` lines each) in `~/.gemini/antigravity/brain/<conv-id>/.system_generated/logs/transcript.jsonl` around the emitted `line=L<jsonl_line>` (and `step_index`) to confirm *why* the Agent erred.
 3. If `top_level_conversations == 0` in the window, write a concise zero-activity heartbeat report (`< 25` lines) noting the clean window and delta status, and stop immediately without inventing synthetic issues.
 
 ### Step 3: Systemic Problem-Class Diagnosis (No Superficial Bean-Counting)

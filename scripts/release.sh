@@ -60,6 +60,7 @@ PY
 
 restore_version_on_fail() {
   if [[ -n "${PREV_VER}" ]]; then
+    git reset -q 2>/dev/null || true
     set_all_versions "${PREV_VER}"
     python3 "${REPO_ROOT}/scripts/build-portable-skills.py" >/dev/null 2>&1 || true
   fi

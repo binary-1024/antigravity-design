@@ -1,7 +1,7 @@
 {
   "name": "agy-agent-guard",
   "displayName": "Antigravity Agent Guard",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Agent-vertical engineering guardrails for Google Antigravity: dual-layer case/data contracts, causal code/log truncation envelopes, and blind-benchmark anti-leakage scanners.",
   "repository": "https://github.com/binary-1024/antigravity-design",
   "logo": "assets/logo.svg",
