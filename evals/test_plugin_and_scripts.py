@@ -1902,12 +1902,23 @@ def run_all_checks() -> dict[str, Any]:
             and not any("does_not_exist_at_all" in t for t in fd_targets)
         )
 
-    rc_st10, out_st10 = run_py(REPO_ROOT / "evals" / "stage_and_grade.py", "stage")
-    ws10_staged_ok = (
-        rc_st10 == 0
-        and "Staged 10 blind touchstone workspaces" in out_st10
-        and (REPO_ROOT / "evals" / "_runs" / "ws_10" / "policy" / "store.py").is_file()
-    )
+    with tempfile.TemporaryDirectory(prefix="agy_eval_stage10_") as tmp_st:
+        st_runs = Path(tmp_st) / "_runs"
+        st_base = Path(tmp_st) / "baseline_state.json"
+        rc_st10, out_st10 = run_py(
+            REPO_ROOT / "evals" / "stage_and_grade.py",
+            "stage",
+            "--runs-dir",
+            str(st_runs),
+            "--baseline-out",
+            str(st_base),
+        )
+        ws10_staged_ok = (
+            rc_st10 == 0
+            and "Staged 10 blind touchstone workspaces" in out_st10
+            and (st_runs / "ws_10" / "policy" / "store.py").is_file()
+            and st_base.is_file()
+        )
     h27_ok = sym_matrix_ok and retro_sym_ok and fail_closed_roots_ok and pf_ws_skill_ok and fence_and_daily_ok and ws10_staged_ok
     record(
         "H27_symmetric_routing_fence_polarity_root_exit2_and_ws10_stage",

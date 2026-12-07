@@ -29,6 +29,7 @@ antigravity-design/
 │   ├── stage_and_grade.py                   # 10 道中性盲测目录（ws_01..ws_10）顶层会话运行器与判分器
 │   └── reports/                             # 历次发版实测基准与回归报告归档
 │       ├── README.md                        # 版本评测报告归档导航索引（v0.0.1 -> v0.7.1）
+│       ├── v0.7.1-systemic-remediation-and-daily-telemetry.md # v0.7.1 五插件技能 + 每日遥测 10 题（46/46）同批次全盲评测报告
 │       └── v0.6.0-dual-plugin-and-code-health.md # v0.6.0 双插件与代码健康度 9 题全盲真机评测报告
 ├── ops/
 │   └── skills/

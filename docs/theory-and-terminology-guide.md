@@ -247,7 +247,7 @@ $$\text{TotalPromptFootprint} = \text{Tokens}_{\text{fresh\_in}} + \text{Tokens}
 | :--- | :--- | :--- | :--- |
 | **故障安全默认拒绝（`Fail-Closed` vs `Fail-Open`）** | Saltzer & Schroeder (1975) 安全设计八大原则 | 权限校验、配额检查、签名验证函数一旦遇到解析报错或超时，**必须默认当成“不通过（返回 `False`）”拦住请求（`Fail-Closed`）**；如果 `except:` 里随手返回 `True` 放行，就叫 `Fail-Open`（致命安全漏洞）。 | 常驻规则 [AGENTS.md](../plugins/agy-project-pilot/rules/AGENTS.md) `L12` 红线，以及 [code_health_scan.py](../plugins/agy-project-pilot/skills/code-health-auditor/scripts/code_health_scan.py) `L288` 对守卫函数异常返回 `True` 的硬错误检测。 |
 | **事务原子回滚、幂等性与计量守恒** | 数据库 ACID 与分布式系统容错理论 | ① **原子回滚**：多步操作（先扣额度→调接口→写盘）中途挂了或被取消，前面扣掉的额度和拿住的锁必须退回；② **幂等性**：网络重试跑两遍不能扣两次钱；③ **计量守恒**：走缓存跳过了调用，不能还按原价重复累加账单。 | 提交前三项隐性副作用必查清单（[AGENTS.md](../plugins/agy-project-pilot/rules/AGENTS.md) `L12`）与 `code-health-auditor` 运行态审计维度。 |
-| **微内核架构（Microkernel）与双步原子替换** | 操作系统架构与 POSIX 文件系统语义 | ① 内核只留最核心的 `<= 2.5 KB`（实测 `2,481 B`）调度与源头反单点修补准则，重型能力全放外部插件按需加载；② 同步全局插件时绝不用软链接暴露半成品草稿，而是互斥锁保护下 `git archive HEAD` 解包到临时目录再双步 `mv` 瞬间切换。 | [methodology-and-design-rationale.md](./methodology-and-design-rationale.md) `D1`、`D2` 及 [sync-global.sh](../scripts/sync-global.sh)。 |
+| **微内核架构（Microkernel）与双步原子替换** | 操作系统架构与 POSIX 文件系统语义 | ① 内核只留最核心的 `<= 2.5 KB`（实测 `2,494 B`）调度与源头反单点修补准则，重型能力全放外部插件按需加载；② 同步全局插件时绝不用软链接暴露半成品草稿，而是互斥锁保护下 `git archive HEAD` 解包到临时目录再双步 `mv` 瞬间切换。 | [methodology-and-design-rationale.md](./methodology-and-design-rationale.md) `D1`、`D2` 及 [sync-global.sh](../scripts/sync-global.sh)。 |
 | **SAST 与 SCA 职责边界** | 应用安全工程分类 | **SAST**（Static Application Security Testing，静态源码安全测试，如跨函数污点追踪）与 **SCA**（Software Composition Analysis，第三方开源依赖 CVE 漏洞扫描）属于专业重型安全引擎的活，通用代码健康评估 Skill 不越界硬充安全扫描器。 | [code-health-methodology.md](./code-health-methodology.md) `L87` 明确划入“不做清单”。 |
 
 ---
@@ -258,7 +258,7 @@ $$\text{TotalPromptFootprint} = \text{Tokens}_{\text{fresh\_in}} + \text{Tokens}
 
 1. **Softmax 注意力零和稀释（Softmax Attention Zero-Sum Budget）** `[底层运行物理机制]`
    - **人话翻译**：Transformer 每层注意力的总权重加起来恒等于 `1`（零和博弈）。往常驻规则里塞进两万字面面俱到的废话，真正救命的那两句红线（比如“别删单测断言”）分到的注意力权重就会被严重冲淡，模型照样视而不见。
-   - **对应设计**：常驻 [AGENTS.md](../plugins/agy-project-pilot/rules/AGENTS.md) 硬压在 `<= 2.5 KB`（实测 `2,481 B`）。
+   - **对应设计**：常驻 [AGENTS.md](../plugins/agy-project-pilot/rules/AGENTS.md) 硬压在 `<= 2.5 KB`（实测 `2,494 B`）。
 
 2. **自回归前向条件锁死（Autoregressive Forward Conditioning）** `[底层运行物理机制]`
    - **人话翻译**：大模型是一个词接一个词往下续写的。如果需求还没搞清楚就抢着先写几百行错代码，这些错代码就会留在对话上文里当成“既定前提”，逼着模型后面顺着错路一路打补丁圆谎。

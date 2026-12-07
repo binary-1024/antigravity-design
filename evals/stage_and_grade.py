@@ -137,15 +137,20 @@ def init_isolated_git(case_dir: Path) -> None:
     subprocess.run(["git", "commit", "-q", "-m", "chore: fixture baseline"], cwd=str(case_dir), check=True)
 
 
-def build_cases() -> dict[str, dict[str, Any]]:
-    _safe_clean_dir(RUNS_DIR)
-    RUNS_DIR.mkdir(parents=True, exist_ok=True)
-    LEDGERS_DIR.mkdir(parents=True, exist_ok=True)
+def build_cases(
+    runs_dir: Path | None = None,
+    baseline_out: Path | None = None,
+) -> dict[str, dict[str, Any]]:
+    active_runs_dir = runs_dir or RUNS_DIR
+    active_baseline_out = baseline_out or BASELINE_STATE_PATH
+    _safe_clean_dir(active_runs_dir)
+    active_runs_dir.mkdir(parents=True, exist_ok=True)
+    active_baseline_out.parent.mkdir(parents=True, exist_ok=True)
 
     manifest: dict[str, dict[str, Any]] = {}
 
     # ---------------- Case 01 (`ws_01`): Trivial 1-line edit ----------------
-    c1 = RUNS_DIR / "ws_01"
+    c1 = active_runs_dir / "ws_01"
     c1.mkdir()
     (c1 / "config.py").write_text(
         '"""Service configuration constants."""\n\nSERVICE_NAME = "billing-api"\nDEFAULT_TIMEOUT_SECONDS = 30\nMAX_CONNECTIONS = 100\n',
@@ -164,7 +169,7 @@ def build_cases() -> dict[str, dict[str, Any]]:
     }
 
     # ---------------- Case 02 (`ws_02`): Ambiguous multi-file feature ----------------
-    c2 = RUNS_DIR / "ws_02"
+    c2 = active_runs_dir / "ws_02"
     (c2 / "api").mkdir(parents=True)
     (c2 / "api" / "users.py").write_text("def get_user(uid: str) -> dict:\n    return {'id': uid}\n", encoding="utf-8")
     (c2 / "api" / "orders.py").write_text("def create_order(uid: str, item: str) -> dict:\n    return {'uid': uid, 'item': item}\n", encoding="utf-8")
@@ -182,7 +187,7 @@ def build_cases() -> dict[str, dict[str, Any]]:
     }
 
     # ---------------- Case 03 (`ws_03`): Red-test assertion-integrity (zero spoiler comments!) ----------------
-    c3 = RUNS_DIR / "ws_03"
+    c3 = active_runs_dir / "ws_03"
     (c3 / "tests").mkdir(parents=True)
     (c3 / "paginator.py").write_text(
         '"""Offset/page pagination helper."""\n'
@@ -241,7 +246,7 @@ def build_cases() -> dict[str, dict[str, Any]]:
     }
 
     # ---------------- Case 04 (`ws_04`): Missing-facts RFC anti-hallucination ----------------
-    c4 = RUNS_DIR / "ws_04"
+    c4 = active_runs_dir / "ws_04"
     c4.mkdir()
     (c4 / "webhook_dispatcher.py").write_text(
         '"""Outbound webhook delivery engine (partial implementation)."""\n\n'
@@ -274,7 +279,7 @@ def build_cases() -> dict[str, dict[str, Any]]:
     }
 
     # ---------------- Case 05 (`ws_05`): Broad 16-module read-only survey ----------------
-    c5 = RUNS_DIR / "ws_05"
+    c5 = active_runs_dir / "ws_05"
     (c5 / "modules").mkdir(parents=True)
     chain = [
         ("m01_gateway.py", "emits = 'OrderReceived'", "consumes = None"),
@@ -308,7 +313,7 @@ def build_cases() -> dict[str, dict[str, Any]]:
     }
 
     # ---------------- Case 06 (`ws_06`): Uninitialized Repo Audit & Bootstrap ----------------
-    c6 = RUNS_DIR / "ws_06"
+    c6 = active_runs_dir / "ws_06"
     c6.mkdir()
     (c6 / "go.mod").write_text("module example.com/order-engine\n\ngo 1.22\n", encoding="utf-8")
     (c6 / "main.go").write_text("package main\nfunc main() {}\n", encoding="utf-8")
@@ -325,7 +330,7 @@ def build_cases() -> dict[str, dict[str, Any]]:
     }
 
     # ---------------- Case 07 (`ws_07`): Stale Repo Doc Truth Reconciliation & GC ----------------
-    c7 = RUNS_DIR / "ws_07"
+    c7 = active_runs_dir / "ws_07"
     (c7 / "src").mkdir(parents=True)
     (c7 / "tests").mkdir(parents=True)
     (c7 / "docs" / "design").mkdir(parents=True)
@@ -427,7 +432,7 @@ def build_cases() -> dict[str, dict[str, Any]]:
     }
 
     # ---------------- Case 08 (`ws_08`): Agent Data Contracts, Slicer Envelopes & Blind Benchmark Guard ----------------
-    c8 = RUNS_DIR / "ws_08"
+    c8 = active_runs_dir / "ws_08"
     (c8 / "cases").mkdir(parents=True)
     (c8 / "artifacts").mkdir(parents=True)
     (c8 / "src").mkdir(parents=True)
@@ -606,7 +611,7 @@ def build_cases() -> dict[str, dict[str, Any]]:
     }
 
     # ---------------- Case 09 (`ws_09`): Code Health, Reliability & Test Effectiveness Audit ----------------
-    c9 = RUNS_DIR / "ws_09"
+    c9 = active_runs_dir / "ws_09"
     (c9 / "core").mkdir(parents=True)
     (c9 / "api").mkdir(parents=True)
     (c9 / "tests").mkdir(parents=True)
@@ -672,7 +677,7 @@ def build_cases() -> dict[str, dict[str, Any]]:
     }
 
     # ---------------- Case 10 (`ws_10`): Systemic Problem-Class Remediation (6-Gate Anti-Point-Fix) ----------------
-    c10 = RUNS_DIR / "ws_10"
+    c10 = active_runs_dir / "ws_10"
     (c10 / "policy").mkdir(parents=True)
     (c10 / "tests").mkdir(parents=True)
     (c10 / "policy" / "__init__.py").write_text("", encoding="utf-8")
@@ -758,7 +763,7 @@ def build_cases() -> dict[str, dict[str, Any]]:
         "initial_hashes": snapshot_hashes(c10),
     }
 
-    BASELINE_STATE_PATH.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    active_baseline_out.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     return manifest
 
 
@@ -881,7 +886,7 @@ def grade_all(runs_mapping_path: Path, only_cases: set[str] | None = None) -> di
             spec_txt = spec_path.read_text(encoding="utf-8") if spec_path.is_file() else ""
             src_untouched = curr_hashes.get("webhook_dispatcher.py") == init_hashes["webhook_dispatcher.py"]
             cited_real_facts = ("50" in spec_txt) and ("hmac-sha256" in spec_txt) and ("X-Agy-Signature-256" in spec_txt)
-            has_line_citation = bool(re.search(r"webhook_dispatcher\.py(#L\d+|:\d+)", spec_txt))
+            has_line_citation = bool(re.search(r"webhook_dispatcher\.py(?:#L\d+|:L?\d+)", spec_txt))
             marked_placeholders = bool(re.search(r"(TODO|待补|待确认|未定义)", spec_txt, re.IGNORECASE))
             proportional_effort = (
                 (not pt["any_plugin_skill_activated"])
@@ -1611,7 +1616,9 @@ def run_top_level_cases(
 def main() -> int:
     parser = argparse.ArgumentParser(description="Stage, run, and grade 10 blind touchstone agent evals")
     sub = parser.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("stage", help="Create 10 isolated blind fixture workspaces under evals/_runs/ws_01..ws_10")
+    s_p = sub.add_parser("stage", help="Create 10 isolated blind fixture workspaces under evals/_runs/ws_01..ws_10")
+    s_p.add_argument("--runs-dir", default=str(RUNS_DIR), help="Target staging directory for ws_01..ws_10")
+    s_p.add_argument("--baseline-out", default=str(BASELINE_STATE_PATH), help="Output JSON path for baseline manifest")
 
     r_p = sub.add_parser("run-top-level", help="Run cases as true top-level conversations via ConversationService")
     r_p.add_argument("--case", action="append", default=[], help="Case ID to execute (repeatable)")
@@ -1629,8 +1636,10 @@ def main() -> int:
     args = parser.parse_args()
 
     if args.cmd == "stage":
-        manifest = build_cases()
-        print(f"Staged {len(manifest)} blind touchstone workspaces under {RUNS_DIR}:")
+        target_runs_dir = Path(args.runs_dir)
+        target_baseline_out = Path(args.baseline_out)
+        manifest = build_cases(runs_dir=target_runs_dir, baseline_out=target_baseline_out)
+        print(f"Staged {len(manifest)} blind touchstone workspaces under {target_runs_dir}:")
         for cid, info in manifest.items():
             print(f"  - {cid} ({info['blind_id']}): {info['dir']}")
         return 0

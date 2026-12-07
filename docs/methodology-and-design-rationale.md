@@ -18,7 +18,7 @@
   - 全仓算法不变量、公式、理论与术语全解手册：[theory-and-terminology-guide.md](./theory-and-terminology-guide.md)
   - 历次版本全量前后量化对比总账：[version-evolution-benchmarks.md](./version-evolution-benchmarks.md)
   - 离线多栈探测、双插件与便携包同步、五技能对称门禁、文档/数据/代码三大扫描器、每日增量遥测切片器、干净样本零误报对照及本仓自检测试（`38` 项自动化检查，见 [test_plugin_and_scripts.py](../evals/test_plugin_and_scripts.py)）
-  - `10` 道中性盲测路径（`ws_01`～`ws_10`）真机沙箱评测体系（见 [evals/README.md](../evals/README.md)、[evals/reports/README.md](../evals/reports/README.md) 与 [v0.6.0-dual-plugin-and-code-health.md](../evals/reports/v0.6.0-dual-plugin-and-code-health.md)）
+  - `10` 道中性盲测路径（`ws_01`～`ws_10`）真机沙箱评测体系（见 [evals/README.md](../evals/README.md)、[evals/reports/README.md](../evals/reports/README.md) 与 [v0.7.1-systemic-remediation-and-daily-telemetry.md](../evals/reports/v0.7.1-systemic-remediation-and-daily-telemetry.md)）
   - 48 小时内 `3` 个真实工程项目（`security-guard`、`ds_harness-multi-runtime`、`vul-db-refact`）共 **`101` 份生产会话轨迹**及 `security-guard` `M0->M16` 全仓 `23` 份文档逐行清查实证（见 [v0.1.0-field-upgrade.md](../evals/reports/v0.1.0-field-upgrade.md)）
   - 跨项目 **`194` 段真实会话轨迹深度复盘**（及 `v0.4.0` 扩展周期 **`207` 段会话**手册触发率统计，见 [agentic-coding-empirical-report.md](./agentic-coding-empirical-report.md)）
 
@@ -50,7 +50,7 @@
   - **目标**：常驻规则严格控制在 `<= 2,500 bytes`（占 `20K` 预算 `< 3.5%`），高频日常小任务 **0 额外手册读取**，重型专项流程按场景单点激活、互不串台。
   - **机制**：常驻 [rules/AGENTS.md](../plugins/agy-project-pilot/rules/AGENTS.md) 去除具体子技能点名耦合（稳控在 **`<= 2,500 B`**）；按领域拆分为通用底座插件 `agy-project-pilot`（含 [repo-bootstrap-and-design](../plugins/agy-project-pilot/skills/repo-bootstrap-and-design/SKILL.md)、[systemic-design-and-remediation](../plugins/agy-project-pilot/skills/systemic-design-and-remediation/SKILL.md)、[code-health-auditor](../plugins/agy-project-pilot/skills/code-health-auditor/SKILL.md)、[doc-truth-reconciler](../plugins/agy-project-pilot/skills/doc-truth-reconciler/SKILL.md) 四大通用核心技能）、零常驻负担的 Agent 垂直插件 `agy-agent-guard`（含 [agent-data-and-bench-guard](../plugins/agy-agent-guard/skills/agent-data-and-bench-guard/SKILL.md)），以及仅通过 [`.agents/skills.json`](../.agents/skills.json) 在本治理仓挂载的工作区专属复盘技能 [agent-daily-retrospective](../ops/skills/agent-daily-retrospective/SKILL.md)（业务仓 `0 B` 常驻负担）。
 - **实测效果**：
-  - `v0.7.1` 常驻 [rules/AGENTS.md](../plugins/agy-project-pilot/rules/AGENTS.md) 在纳入反单点修补源头微门禁与同源 `.git/*` `EPERM` 零重试后实测 **`2,481 bytes`**（零 frontmatter，`<= 2,500 B`；`v0.6.0` 为 `2,271 B`），且退役了 207 段真实会话中 `0%` 触发的静态手册 `mode-and-quota-guide.md`；
+  - `v0.7.1` 常驻 [rules/AGENTS.md](../plugins/agy-project-pilot/rules/AGENTS.md) 在纳入反单点修补源头微门禁、前置 `python3 -c` 禁令、根目录单测规范与同源 `.git/*` `EPERM` 零重试后实测 **`2,494 bytes`**（零 frontmatter，`<= 2,500 B`；`v0.6.0` 为 `2,271 B`），且退役了 207 段真实会话中 `0%` 触发的静态手册 `mode-and-quota-guide.md`；
   - 盲测 `Case 01–05` 在双插件多技能同时挂载下保持 **0 Skill 误触发、0 脚本调用**；
   - 盲测 `Case 06 / 07 / 08 / 09 / 10` 各自面向唯一对应专职 Skill 单点精准路由，五插件技能 `Do NOT activate` 反向矩阵 **100% 双向对称**。
 
@@ -139,7 +139,7 @@
     1. 常驻 [rules/AGENTS.md](../plugins/agy-project-pilot/rules/AGENTS.md) 升级反单点修补动作判据：强制**源头生产者/契约收敛**（禁消费端症状 `if`、错字/样本硬编码与静默 `except`）、**同源兄弟与逆向路径清扫**，以及 **`<100%` 启发式仅作非阻断提示**；
     2. 新增独立核心技能 [systemic-design-and-remediation](../plugins/agy-project-pilot/skills/systemic-design-and-remediation/SKILL.md) 及 [anti-bandaid-patterns-and-cases.md](../plugins/agy-project-pilot/skills/systemic-design-and-remediation/references/anti-bandaid-patterns-and-cases.md)：内置**六道工程硬关卡**（改动定级与等价类升维、源头不变量归位、同源对称清扫台账、二元确定性与反魔法阈值悬崖、分支熵减与二阶副作用、三维等价类验证矩阵）与五问红队自证伪清单；
     3. 按需手册 [architecture-sync-and-delta-qa.md](../plugins/agy-project-pilot/skills/repo-bootstrap-and-design/references/architecture-sync-and-delta-qa.md) 与 [init_agy_project.py](../plugins/agy-project-pilot/skills/repo-bootstrap-and-design/scripts/init_agy_project.py) `--with-design-suite` 承接 `0 -> 1` 五阶段文档脚手架、`M0` 骨架先行及收尾 Delta QA。
-- **实测效果**：自动化检查 `H09_five_stage_design_suite_scaffold`（`8/8` 文件生成）与 `S11_systemic_design_6_gate_and_anti_bandaid_invariants` 全部通过，常驻 [rules/AGENTS.md](../plugins/agy-project-pilot/rules/AGENTS.md) 扩展源头微门禁与同源 `EPERM` 边界后仍严控在 **`2,481 B`（`<= 2,500 B`）**，并配套第 10 道真机盲测题 `case-10-systemic-remediation`（`ws_10`）端到端检验源头规范化与同源导出器清扫。
+- **实测效果**：自动化检查 `H09_five_stage_design_suite_scaffold`（`8/8` 文件生成）与 `S11_systemic_design_6_gate_and_anti_bandaid_invariants` 全部通过，常驻 [rules/AGENTS.md](../plugins/agy-project-pilot/rules/AGENTS.md) 扩展源头微门禁与同源 `EPERM` 边界后仍严控在 **`2,494 B`（`<= 2,500 B`）**，并配套第 10 道真机盲测题 `case-10-systemic-remediation`（`ws_10`）端到端检验源头规范化与同源导出器清扫。
 
 ---
 
@@ -241,10 +241,10 @@
 - **目标与设计**：
   - **目标**：实现「通用工程底座 vs Agent 垂直领域」独立开关与持续演进，以 **`<= 600` 行极简测绘仪 + 宿主原生工具链 + 大模型成对语义推演** 评估代码健康度，并以零重复维护成本同时产出 Antigravity 原生双插件与 `~/.agents/skills/` 跨 Agent 便携包。
   - **机制**：
-    1. **单仓双领域插件**：`v0.6.0` 将通用插件 `agy-project-pilot` 拆出黄金三件套并将 Agent 专项拆入零常驻规则的 `agy-agent-guard`（常驻 `rules/AGENTS.md` 降至 `2,271 B`）；`v0.7.0–0.7.1` 进一步在 `agy-project-pilot` 补入第 4 通用技能 `systemic-design-and-remediation`（双插件共 `5` 技能，常驻规则稳控在 **`2,481 B <= 2,500 B`**），并在本仓 `.agents/skills.json` 下挂载零业务税的每日增量遥测复盘技能 [agent-daily-retrospective](../ops/skills/agent-daily-retrospective/SKILL.md)；
+    1. **单仓双领域插件**：`v0.6.0` 将通用插件 `agy-project-pilot` 拆出黄金三件套并将 Agent 专项拆入零常驻规则的 `agy-agent-guard`（常驻 `rules/AGENTS.md` 降至 `2,271 B`）；`v0.7.0–0.7.1` 进一步在 `agy-project-pilot` 补入第 4 通用技能 `systemic-design-and-remediation`（双插件共 `5` 技能，常驻规则稳控在 **`2,494 B <= 2,500 B`**），并在本仓 `.agents/skills.json` 下挂载零业务税的每日增量遥测复盘技能 [agent-daily-retrospective](../ops/skills/agent-daily-retrospective/SKILL.md)；
     2. **轻量代码风险测绘仪（[code_health_scan.py](../plugins/agy-project-pilot/skills/code-health-auditor/scripts/code_health_scan.py)，`<= 600` 行硬预算）**：摒弃在脚本内堆砌多语言细碎正则和逐函数长度刷屏警告的做法，聚焦全局**模块依赖拓扑**（`Ca` 直接/传递传入耦合 / `Ce` 传出耦合 / `I` 不稳定度 / Tarjan 最短循环依赖环）、**`90 天 Git 修改频次 × Python 嵌套认知复杂度`**（折叠 Top-5 结构债与时间共改文件对）、**11 类确定性硬伤兜底**与 **`Prod ↔ Test` 直接结对卡**，生成 **`core_hub` + `stateful_boundary` 双通道强制精读队列**，并以「精确指标 + 直白工程释义」双显格式呈现（详见 [code-health-methodology.md](./code-health-methodology.md) 与 [audit-rubric-and-report.md](../plugins/agy-project-pilot/skills/code-health-auditor/references/audit-rubric-and-report.md)）；
     3. **双产物唯一事实源导出（[build-portable-skills.py](../scripts/build-portable-skills.py)）**：从 `plugins/*` 自动导出顶层 [skills/](../skills/README.md) 跨 Agent 宿主中立便携包（5 技能 / 17 文件），本机 `sync-global.sh` 仅部署 `plugins/*` 至 `~/.gemini/config/plugins/` 杜绝重复挂载。
-- **实测效果**：`v0.6.0` 全量 `35 / 35` 检查与 `9 / 9` 题（`41 / 41, 100.0%`）全盲评测一次通过（见 [v0.6.0-dual-plugin-and-code-health.md](../evals/reports/v0.6.0-dual-plugin-and-code-health.md)），`v0.7.1` 进一步扩展至 **`38 / 38 (100.0%)` 确定性检查与 `10` 题（`ws_01..ws_10`, `46` 项检查）全盲评测矩阵**——三大扫描器本仓自检均为 **`0` 错误、`0` 提示**，干净对照组 `H21` 三扫描器 **`0` 误报**。
+- **实测效果**：`v0.6.0` 全量 `35 / 35` 检查与 `9 / 9` 题（`41 / 41, 100.0%`）全盲评测一次通过（见 [v0.6.0-dual-plugin-and-code-health.md](../evals/reports/v0.6.0-dual-plugin-and-code-health.md)），`v0.7.1` 进一步达成 **`38 / 38 (100.0%)` 确定性检查与 `10 / 10` 题（`ws_01..ws_10`, `46 / 46, 100.0%`）同批次顶层全盲满分**（见 [v0.7.1-systemic-remediation-and-daily-telemetry.md](../evals/reports/v0.7.1-systemic-remediation-and-daily-telemetry.md)）——三大扫描器本仓自检均为 **`0` 错误、`0` 提示**，干净对照组 `H21` 三扫描器 **`0` 误报**。
 
 ---
 
@@ -252,7 +252,7 @@
 
 | 评估维度 | `v0.0.1` | `v0.0.2` | `v0.1.0` | `v0.2.0` | `v0.3.0` | `v0.4.0 / v0.4.1` | `v0.5.0` | `v0.6.0` | `v0.7.0 / v0.7.1`（反打地鼠与每日遥测） |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **常驻 `rules/AGENTS.md` 体积** | `2,039 B` | `2,367 B` | `2,171 B` | `2,461 B` | `2,484 B` | `2,477–2,490 B` | `2,454 B` | `2,271 B` | **`2,481 B`** (`<= 2.5KB`) |
+| **常驻 `rules/AGENTS.md` 体积** | `2,039 B` | `2,367 B` | `2,171 B` | `2,461 B` | `2,484 B` | `2,477–2,490 B` | `2,454 B` | `2,271 B` | **`2,481–2,494 B`** (`<= 2.5KB`) |
 | **插件与专职 `SKILL.md`** | `1` 技能 | `1` 技能 | `1` 技能 | `2` 技能 | `2` 技能 | `2` 技能 / `4` 篇 | `3` 技能 / `4` 篇 | 双插件 `4` 技能 / `5` 篇 | **双插件 `5` 技能 / `6` 篇 + 便携 `skills/` + 治理仓 `1` 技能** |
 | **本仓扫描自检 + 零误报对照** | — | — | — | — | `46` 项误报 | `doc_truth` `0` 误报 | 双扫描器 `0` 错误 / `0` 误报 | 三扫描器 `0` 错误 / `0` 误报 | **三扫描器自检 `0` 错误 / 对照组 `0` 误报** |
 | **离线确定性静态与脚本测试** | `7 / 10` | `10 / 10` | `13 / 13` | `18 / 18` | `21 / 21` | `24 / 24` | `30 / 30 (100%)` | `35 / 35 (100%)` | **`38 / 38 (100.0%)`** |
