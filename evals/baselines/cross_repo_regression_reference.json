@@ -1,0 +1,136 @@
+{
+  "schema_version": "1.0",
+  "recorded_plugin_version": "0.7.1",
+  "updated_at_utc": "2026-12-08T06:55:00+00:00",
+  "repositories": {
+    "antigravity-design": {
+      "git_head": "56964dbd1a2f",
+      "dimensions": {
+        "preflight_check": {
+          "rc": 0,
+          "elapsed_sec": 0.085,
+          "output_lines": 22,
+          "passed": true
+        },
+        "doc_truth_scan": {
+          "rc": 0,
+          "elapsed_sec": 0.655,
+          "total_docs": 47,
+          "indexed_symbols": 1530,
+          "hard_errors": 0,
+          "advisories": 0,
+          "exempted_findings": 0,
+          "passed": true
+        },
+        "agent_data_bench_scan": {
+          "rc": 0,
+          "elapsed_sec": 0.31,
+          "scanned_markdown": 47,
+          "scanned_python": 16,
+          "scanned_json_or_jsonl": 10,
+          "hard_errors": 0,
+          "advisories": 0,
+          "passed": true
+        },
+        "code_health_scan": {
+          "rc": 0,
+          "elapsed_sec": 0.439,
+          "production_files": 11,
+          "production_code_lines": 6531,
+          "test_files": 3,
+          "total_tests_detected": 0,
+          "hard_errors": 0,
+          "advisories": 0,
+          "deep_read_queue_len": 7,
+          "passed": true
+        }
+      }
+    },
+    "security-guard": {
+      "git_head": "506eee2fabb2",
+      "dimensions": {
+        "preflight_check": {
+          "rc": 0,
+          "elapsed_sec": 0.103,
+          "output_lines": 29,
+          "passed": true
+        },
+        "doc_truth_scan": {
+          "rc": 0,
+          "elapsed_sec": 2.678,
+          "total_docs": 31,
+          "indexed_symbols": 11797,
+          "hard_errors": 22,
+          "advisories": 24,
+          "exempted_findings": 405,
+          "passed": true
+        },
+        "agent_data_bench_scan": {
+          "rc": 0,
+          "elapsed_sec": 10.135,
+          "scanned_markdown": 29,
+          "scanned_python": 184,
+          "scanned_json_or_jsonl": 704,
+          "hard_errors": 9,
+          "advisories": 49,
+          "passed": true
+        },
+        "code_health_scan": {
+          "rc": 2,
+          "elapsed_sec": 3.717,
+          "production_files": 160,
+          "production_code_lines": 79101,
+          "test_files": 57,
+          "total_tests_detected": 354,
+          "hard_errors": 0,
+          "advisories": 21,
+          "deep_read_queue_len": 8,
+          "passed": true
+        }
+      }
+    },
+    "security-agent": {
+      "git_head": "c4608d3fcebb",
+      "dimensions": {
+        "preflight_check": {
+          "rc": 0,
+          "elapsed_sec": 0.165,
+          "output_lines": 33,
+          "passed": true
+        },
+        "doc_truth_scan": {
+          "rc": 0,
+          "elapsed_sec": 6.351,
+          "total_docs": 122,
+          "indexed_symbols": 3391,
+          "hard_errors": 152,
+          "advisories": 103,
+          "exempted_findings": 0,
+          "passed": true
+        },
+        "agent_data_bench_scan": {
+          "rc": 0,
+          "elapsed_sec": 1.004,
+          "scanned_markdown": 122,
+          "scanned_python": 236,
+          "scanned_json_or_jsonl": 548,
+          "hard_errors": 0,
+          "advisories": 27,
+          "passed": true
+        },
+        "code_health_scan": {
+          "rc": 1,
+          "elapsed_sec": 1.245,
+          "production_files": 162,
+          "production_code_lines": 18559,
+          "test_files": 111,
+          "total_tests_detected": 435,
+          "hard_errors": 1,
+          "advisories": 13,
+          "deep_read_queue_len": 8,
+          "passed": true
+        }
+      }
+    }
+  }
+}

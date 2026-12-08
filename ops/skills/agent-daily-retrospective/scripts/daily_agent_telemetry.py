@@ -20,6 +20,7 @@ import argparse
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 import tempfile
@@ -178,12 +179,71 @@ def infer_repo_root_for_path(fpath: str, cache: dict[str, str | None]) -> str | 
     return found
 
 
-def select_transcript_file(conv_dir: Path) -> Path | None:
+def _resolve_brain_dirs(explicit_dirs: list[str] | None) -> list[Path]:
+    """Resolve readable brain directories; raise PermissionError (Fail-Closed) if OS/sandbox blocks access."""
+    if explicit_dirs:
+        resolved: list[Path] = []
+        missing: list[str] = []
+        for raw in explicit_dirs:
+            p = Path(raw).expanduser()
+            try:
+                st = os.stat(p)
+            except PermissionError as exc:
+                raise PermissionError(f"Permission denied accessing brain directory '{p}': {exc}") from exc
+            except OSError:
+                missing.append(str(p))
+                continue
+            if not stat.S_ISDIR(st.st_mode):
+                missing.append(str(p))
+                continue
+            try:
+                os.listdir(p)
+            except PermissionError as exc:
+                raise PermissionError(f"Permission denied listing brain directory '{p}': {exc}") from exc
+            resolved.append(p)
+        if missing:
+            raise FileNotFoundError(", ".join(missing))
+        return resolved
+
+    readable: list[Path] = []
+    blocked: list[tuple[Path, PermissionError]] = []
+    for p in DEFAULT_BRAIN_CANDIDATES:
+        try:
+            st = os.stat(p)
+        except PermissionError as exc:
+            blocked.append((p, exc))
+            continue
+        except OSError:
+            continue
+        if not stat.S_ISDIR(st.st_mode):
+            continue
+        try:
+            os.listdir(p)
+        except PermissionError as exc:
+            # Directory physically exists (stat succeeded) yet listing is blocked -> hard sandbox denial!
+            raise PermissionError(f"Permission denied listing existing brain directory '{p}': {exc}") from exc
+        readable.append(p)
+
+    if blocked and not readable:
+        first_p, first_exc = blocked[0]
+        raise PermissionError(
+            f"Permission denied accessing default brain directories ({', '.join(str(x) for x, _ in blocked)}): {first_exc}"
+        ) from first_exc
+    return readable
+
+
+def select_transcript_file(conv_dir: Path) -> tuple[Path, float] | None:
     logs_dir = conv_dir / ".system_generated" / "logs"
     for fname in ("transcript_full.jsonl", "transcript.jsonl"):
         candidate = logs_dir / fname
-        if candidate.is_file():
-            return candidate
+        try:
+            st = os.stat(candidate)
+        except PermissionError as exc:
+            raise PermissionError(f"Permission denied stat-ing transcript '{candidate}': {exc}") from exc
+        except OSError:
+            continue
+        if stat.S_ISREG(st.st_mode):
+            return candidate, st.st_mtime
     return None
 
 
@@ -191,26 +251,32 @@ def discover_candidate_transcripts(brain_dirs: list[Path], cutoff_epoch: float) 
     seen_ids: set[str] = set()
     found: list[tuple[str, Path]] = []
     for bdir in brain_dirs:
-        if not bdir.is_dir():
-            continue
         try:
-            children = sorted(bdir.iterdir())
+            child_names = sorted(os.listdir(bdir))
+        except PermissionError as exc:
+            raise PermissionError(f"Permission denied listing brain directory '{bdir}': {exc}") from exc
         except OSError:
             continue
-        for child in children:
-            if not child.is_dir() or child.name in seen_ids:
+        for cname in child_names:
+            if cname in seen_ids:
                 continue
-            tpath = select_transcript_file(child)
-            if tpath is None:
-                continue
+            child = bdir / cname
             try:
-                mtime = tpath.stat().st_mtime
+                cst = os.stat(child)
+            except PermissionError as exc:
+                raise PermissionError(f"Permission denied stat-ing conversation dir '{child}': {exc}") from exc
             except OSError:
                 continue
+            if not stat.S_ISDIR(cst.st_mode):
+                continue
+            picked = select_transcript_file(child)
+            if picked is None:
+                continue
+            tpath, mtime = picked
             if mtime < cutoff_epoch:
                 continue
-            seen_ids.add(child.name)
-            found.append((child.name, tpath))
+            seen_ids.add(cname)
+            found.append((cname, tpath))
     return found
 
 
@@ -310,6 +376,8 @@ def parse_single_transcript(
     rec = _empty_raw_conv(conv_id, tpath)
     try:
         lines = tpath.read_text(encoding="utf-8", errors="replace").splitlines()
+    except PermissionError as exc:
+        raise PermissionError(f"Permission denied reading transcript '{tpath}': {exc}") from exc
     except OSError:
         return rec
 
@@ -930,19 +998,22 @@ def main() -> int:
     parser.add_argument("--json", action="store_true", help="Emit JSON output to stdout instead of Markdown brief")
     args = parser.parse_args()
 
-    if args.brain_dir:
-        brain_dirs = [Path(p).expanduser() for p in args.brain_dir]
-        missing = [str(p) for p in brain_dirs if not p.is_dir()]
-        if missing:
-            sys.stderr.write(f"Error: brain directory not found: {', '.join(missing)}\n")
-            return 2
-    else:
-        brain_dirs = [p for p in DEFAULT_BRAIN_CANDIDATES if p.is_dir()]
-
     now_utc = parse_iso_utc(args.now) if args.now else datetime.now(timezone.utc)
     if now_utc is None:
         sys.stderr.write(f"Error: invalid --now ISO-8601 timestamp: {args.now}\n")
         return 2
+
+    try:
+        brain_dirs = _resolve_brain_dirs(args.brain_dir)
+    except FileNotFoundError as exc:
+        sys.stderr.write(f"Error: brain directory not found: {exc}\n")
+        return 2
+    except PermissionError as exc:
+        sys.stderr.write(
+            f"[daily_agent_telemetry] ERROR (exit=3): Sandbox/OS blocked brain directory access ({exc}). "
+            "Refusing to emit false-zero digest or advance watermark.\n"
+        )
+        return 3
 
     out_dir = Path(args.output_dir).expanduser().resolve()
     wm_path = out_dir / ".telemetry_watermark.json"
@@ -962,13 +1033,20 @@ def main() -> int:
                 window_mode = "watermark_incremental"
 
     cutoff_epoch = window_start.timestamp() - 86400.0
-    candidates = discover_candidate_transcripts(brain_dirs, cutoff_epoch)
-    repo_cache: dict[str, str | None] = {}
-    is_incremental = window_mode.startswith("watermark_")
-    raw_map = {
-        cid: parse_single_transcript(cid, tpath, window_start, now_utc, repo_cache, incremental=is_incremental)
-        for cid, tpath in candidates
-    }
+    try:
+        candidates = discover_candidate_transcripts(brain_dirs, cutoff_epoch)
+        repo_cache: dict[str, str | None] = {}
+        is_incremental = window_mode.startswith("watermark_")
+        raw_map = {
+            cid: parse_single_transcript(cid, tpath, window_start, now_utc, repo_cache, incremental=is_incremental)
+            for cid, tpath in candidates
+        }
+    except PermissionError as exc:
+        sys.stderr.write(
+            f"[daily_agent_telemetry] ERROR (exit=3): Sandbox/OS blocked transcript read ({exc}). "
+            "Refusing to emit false-zero digest or advance watermark.\n"
+        )
+        return 3
     trees = build_tree_rollups(raw_map, args.project_filter)
     duration_h = round((now_utc - window_start).total_seconds() / 3600.0, 2)
     allow_delta = (not args.project_filter) and (

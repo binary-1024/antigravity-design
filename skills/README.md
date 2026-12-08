@@ -1,4 +1,4 @@
-# Portable Agent Skills Distribution (`~/.agents/skills/` Compatible · v0.7.1)
+# Portable Agent Skills Distribution (`~/.agents/skills/` Compatible · v0.7.2)
 
 This directory contains **standalone, cross-agent portable builds** of all skills maintained in [`plugins/`](../plugins), exported automatically by [`scripts/build-portable-skills.py`](../scripts/build-portable-skills.py) for external coding agents (**Claude Code**, **Codex**, **Cursor**, **Gemini CLI**, **Windsurf**, **OpenCode**) and the `npx skills` ecosystem. See [`CHANGELOG.md`](../CHANGELOG.md) for release history.
 

@@ -8,16 +8,16 @@
 >   - 模块 B：任务分流与多智能体协作 (`L71-L106`)
 >   - 模块 C：工程质量、架构治理与防编造 (`L107-L155`)
 >   - 模块 D：工具链防摩擦、文档对账与盲测防泄题 (`L156-L250`)
-> - 三、全周期量化效果总表（`v0.0.1` → `v0.7.1`） (`L251-L262`)
-> - 四、后续演进机制（如何持续迭代 `v0.7.1+`） (`L263-L270`)
+> - 三、全周期量化效果总表（`v0.0.1` → `v0.7.2`） (`L251-L262`)
+> - 四、后续演进机制（如何持续迭代 `v0.7.2+`） (`L263-L270`)
 <!-- agy-toc:end -->
 
-- **适用版本**：`v0.7.1`（演进轨迹：`v0.0.1` 单技能基线 → `v0.0.2` 定量分流降噪 → `v0.1.0` 实战踩坑沉淀 → `v0.2.0` 全仓文档对账 → `v0.3.0` 提交前自检与顶层评测 → `v0.4.0–0.4.1` 规则去重瘦身与同批顶层校准 → `v0.5.0` 新增 `agent-data-and-bench-guard` 与 8 题全盲评测 → `v0.6.0` 双领域插件拆分、新增 `code-health-auditor` 代码质量评估技能与跨 Agent 便携技能包导出 → `v0.7.0–0.7.1` 新增反单点修补 6 关卡技能 `systemic-design-and-remediation`、治理仓工作区技能 `agent-daily-retrospective`、五技能对称路由加固与 10 题全盲评测矩阵）
+- **适用版本**：`v0.7.2`（演进轨迹：`v0.0.1` 单技能基线 → `v0.0.2` 定量分流降噪 → `v0.1.0` 实战踩坑沉淀 → `v0.2.0` 全仓文档对账 → `v0.3.0` 提交前自检与顶层评测 → `v0.4.0–0.4.1` 规则去重瘦身与同批顶层校准 → `v0.5.0` 新增 `agent-data-and-bench-guard` 与 8 题全盲评测 → `v0.6.0` 双领域插件拆分、新增 `code-health-auditor` 代码质量评估技能与跨 Agent 便携技能包导出 → `v0.7.0–0.7.2` 新增反单点修补 6 关卡技能 `systemic-design-and-remediation`、治理仓工作区技能 `agent-daily-retrospective`、10 题全盲评测满分与跨真仓五维常态化回归门禁）
 - **实证数据底座**：
   - 代码健康评估专项职责分工与度量设计文档：[code-health-methodology.md](./code-health-methodology.md)
   - 全仓算法不变量、公式、理论与术语全解手册：[theory-and-terminology-guide.md](./theory-and-terminology-guide.md)
   - 历次版本全量前后量化对比总账：[version-evolution-benchmarks.md](./version-evolution-benchmarks.md)
-  - 离线多栈探测、双插件与便携包同步、五技能对称门禁、文档/数据/代码三大扫描器、每日增量遥测切片器、干净样本零误报对照及本仓自检测试（`38` 项自动化检查，见 [test_plugin_and_scripts.py](../evals/test_plugin_and_scripts.py)）
+  - 离线多栈探测、双插件与便携包同步、五技能对称门禁、文档/数据/代码三大扫描器、每日增量遥测失败关闭守卫、干净样本零误报对照及本仓自检测试（`39` 项自动化检查，见 [test_plugin_and_scripts.py](../evals/test_plugin_and_scripts.py) 与跨真仓五维常态化回归 [cross_repo_regression.py](../evals/cross_repo_regression.py)）
   - `10` 道中性盲测路径（`ws_01`～`ws_10`）真机沙箱评测体系（见 [evals/README.md](../evals/README.md)、[evals/reports/README.md](../evals/reports/README.md) 与 [v0.7.1-systemic-remediation-and-daily-telemetry.md](../evals/reports/v0.7.1-systemic-remediation-and-daily-telemetry.md)）
   - 48 小时内 `3` 个真实工程项目（`security-guard`、`ds_harness-multi-runtime`、`vul-db-refact`）共 **`101` 份生产会话轨迹**及 `security-guard` `M0->M16` 全仓 `23` 份文档逐行清查实证（见 [v0.1.0-field-upgrade.md](../evals/reports/v0.1.0-field-upgrade.md)）
   - 跨项目 **`194` 段真实会话轨迹深度复盘**（及 `v0.4.0` 扩展周期 **`207` 段会话**手册触发率统计，见 [agentic-coding-empirical-report.md](./agentic-coding-empirical-report.md)）
@@ -169,7 +169,7 @@
     - 在全部带辅助脚本的 `SKILL.md`（含 4 项插件脚本技能及工作区 `agent-daily-retrospective`）中写明精确脚本路径，并支持 `.agents/skills.json` 工作区技能探测；常驻规则强制多行内联 Python 使用 `python3 - <<'PY'` heredoc，提交前必查 `git status` + `git log -n 2`，禁盲跑 `git checkout -- .` / `git clean`。
 - **实测效果**：
   - `v0.6.0` 全盲顶层 `Case 06`（`ws_06`）一步生成 **`1,361 B`** 精炼项目专属 `AGENTS.md`（`v0.5.0` 为 `1,503 B`），路径猜错与 `python3 -c` 报错均为 **`0`**；
-  - 离线确定性静态与多栈基准跃升至 **`38/38 (100.0%)`**。
+  - 离线确定性静态与多栈基准跃升至 **`39/39 (100.0%)`**。
 
 ---
 
@@ -244,23 +244,23 @@
     1. **单仓双领域插件**：`v0.6.0` 将通用插件 `agy-project-pilot` 拆出黄金三件套并将 Agent 专项拆入零常驻规则的 `agy-agent-guard`（常驻 `rules/AGENTS.md` 降至 `2,271 B`）；`v0.7.0–0.7.1` 进一步在 `agy-project-pilot` 补入第 4 通用技能 `systemic-design-and-remediation`（双插件共 `5` 技能，常驻规则稳控在 **`2,494 B <= 2,500 B`**），并在本仓 `.agents/skills.json` 下挂载零业务税的每日增量遥测复盘技能 [agent-daily-retrospective](../ops/skills/agent-daily-retrospective/SKILL.md)；
     2. **轻量代码风险测绘仪（[code_health_scan.py](../plugins/agy-project-pilot/skills/code-health-auditor/scripts/code_health_scan.py)，`<= 600` 行硬预算）**：摒弃在脚本内堆砌多语言细碎正则和逐函数长度刷屏警告的做法，聚焦全局**模块依赖拓扑**（`Ca` 直接/传递传入耦合 / `Ce` 传出耦合 / `I` 不稳定度 / Tarjan 最短循环依赖环）、**`90 天 Git 修改频次 × Python 嵌套认知复杂度`**（折叠 Top-5 结构债与时间共改文件对）、**11 类确定性硬伤兜底**与 **`Prod ↔ Test` 直接结对卡**，生成 **`core_hub` + `stateful_boundary` 双通道强制精读队列**，并以「精确指标 + 直白工程释义」双显格式呈现（详见 [code-health-methodology.md](./code-health-methodology.md) 与 [audit-rubric-and-report.md](../plugins/agy-project-pilot/skills/code-health-auditor/references/audit-rubric-and-report.md)）；
     3. **双产物唯一事实源导出（[build-portable-skills.py](../scripts/build-portable-skills.py)）**：从 `plugins/*` 自动导出顶层 [skills/](../skills/README.md) 跨 Agent 宿主中立便携包（5 技能 / 17 文件），本机 `sync-global.sh` 仅部署 `plugins/*` 至 `~/.gemini/config/plugins/` 杜绝重复挂载。
-- **实测效果**：`v0.6.0` 全量 `35 / 35` 检查与 `9 / 9` 题（`41 / 41, 100.0%`）全盲评测一次通过（见 [v0.6.0-dual-plugin-and-code-health.md](../evals/reports/v0.6.0-dual-plugin-and-code-health.md)），`v0.7.1` 进一步达成 **`38 / 38 (100.0%)` 确定性检查与 `10 / 10` 题（`ws_01..ws_10`, `46 / 46, 100.0%`）同批次顶层全盲满分**（见 [v0.7.1-systemic-remediation-and-daily-telemetry.md](../evals/reports/v0.7.1-systemic-remediation-and-daily-telemetry.md)）——三大扫描器本仓自检均为 **`0` 错误、`0` 提示**，干净对照组 `H21` 三扫描器 **`0` 误报**。
+- **实测效果**：`v0.6.0` 全量 `35 / 35` 检查与 `9 / 9` 题（`41 / 41, 100.0%`）全盲评测一次通过（见 [v0.6.0-dual-plugin-and-code-health.md](../evals/reports/v0.6.0-dual-plugin-and-code-health.md)），`v0.7.1–0.7.2` 进一步达成 **`39 / 39 (100.0%)` 确定性检查、`10 / 10` 题（`ws_01..ws_10`, `46 / 46, 100.0%`）同批次顶层全盲满分与跨真仓五维常态化回归全绿**（见 [v0.7.1-systemic-remediation-and-daily-telemetry.md](../evals/reports/v0.7.1-systemic-remediation-and-daily-telemetry.md)）——三大扫描器本仓自检均为 **`0` 错误、`0` 提示**，干净对照组 `H21` 三扫描器 **`0` 误报**。
 
 ---
 
-## 三、全周期量化效果总表（`v0.0.1` → `v0.7.1`）
+## 三、全周期量化效果总表（`v0.0.1` → `v0.7.2`）
 
-| 评估维度 | `v0.0.1` | `v0.0.2` | `v0.1.0` | `v0.2.0` | `v0.3.0` | `v0.4.0 / v0.4.1` | `v0.5.0` | `v0.6.0` | `v0.7.0 / v0.7.1`（反打地鼠与每日遥测） |
+| 评估维度 | `v0.0.1` | `v0.0.2` | `v0.1.0` | `v0.2.0` | `v0.3.0` | `v0.4.0 / v0.4.1` | `v0.5.0` | `v0.6.0` | `v0.7.0 – v0.7.2`（反打地鼠、每日遥测与跨仓回归） |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | **常驻 `rules/AGENTS.md` 体积** | `2,039 B` | `2,367 B` | `2,171 B` | `2,461 B` | `2,484 B` | `2,477–2,490 B` | `2,454 B` | `2,271 B` | **`2,481–2,494 B`** (`<= 2.5KB`) |
 | **插件与专职 `SKILL.md`** | `1` 技能 | `1` 技能 | `1` 技能 | `2` 技能 | `2` 技能 | `2` 技能 / `4` 篇 | `3` 技能 / `4` 篇 | 双插件 `4` 技能 / `5` 篇 | **双插件 `5` 技能 / `6` 篇 + 便携 `skills/` + 治理仓 `1` 技能** |
-| **本仓扫描自检 + 零误报对照** | — | — | — | — | `46` 项误报 | `doc_truth` `0` 误报 | 双扫描器 `0` 错误 / `0` 误报 | 三扫描器 `0` 错误 / `0` 误报 | **三扫描器自检 `0` 错误 / 对照组 `0` 误报** |
-| **离线确定性静态与脚本测试** | `7 / 10` | `10 / 10` | `13 / 13` | `18 / 18` | `21 / 21` | `24 / 24` | `30 / 30 (100%)` | `35 / 35 (100%)` | **`38 / 38 (100.0%)`** |
+| **本仓扫描自检 + 零误报对照** | — | — | — | — | `46` 项误报 | `doc_truth` `0` 误报 | 双扫描器 `0` 错误 / `0` 误报 | 三扫描器 `0` 错误 / `0` 误报 | **三扫描器自检 `0` 错误 / 对照组 `0` 误报 / 三仓五维回归全绿** |
+| **离线确定性静态与脚本测试** | `7 / 10` | `10 / 10` | `13 / 13` | `18 / 18` | `21 / 21` | `24 / 24` | `30 / 30 (100%)` | `35 / 35 (100%)` | **`39 / 39 (100.0%)`** |
 | **独立沙箱真机盲测套件** | `18 / 22` | `20 / 22` | `20 / 22` | `26 / 28` | `28 / 28` | `29 / 29 (7 题)` | `36 / 36 (8 题)` | `41 / 41 (9 题)` | **`46 / 46 (10 题, ws_01..ws_10)`** |
 
 ---
 
-## 四、后续演进机制（如何持续迭代 `v0.7.1+`）
+## 四、后续演进机制（如何持续迭代 `v0.7.2+`）
 
 本仓库已将双产物构建、每日遥测巡检、规则验证与版本演进自动化，后续每积累一批新项目经验，均按以下 4 步闭环升级：
 

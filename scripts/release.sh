@@ -75,10 +75,20 @@ set_all_versions "${CLEAN_VER}"
 echo "[release] Rebuilding portable Agent Skills distribution (skills/)..."
 python3 "${REPO_ROOT}/scripts/build-portable-skills.py"
 
-# 3. Mandatory pre-release verification gate (static rules, parity, helper scripts, and self-dogfooding)
+# 3. Mandatory pre-release verification gate (static rules, parity, helper scripts, self-dogfooding, and cross-repo regression)
 echo "[release] Running pre-release verification suite (evals/test_plugin_and_scripts.py)..."
 if ! python3 "${REPO_ROOT}/evals/test_plugin_and_scripts.py"; then
   echo "[release] ABORTED: Pre-release verification failed. Restoring VERSION=${PREV_VER}." >&2
+  exit 1
+fi
+
+CROSS_ARGS=()
+if [[ "${AGY_SKIP_TELEMETRY_PROBE:-0}" == "1" ]]; then
+  CROSS_ARGS+=("--skip-telemetry")
+fi
+echo "[release] Running multi-dimension cross-repo regression suite (evals/cross_repo_regression.py)..."
+if ! python3 "${REPO_ROOT}/evals/cross_repo_regression.py" "${CROSS_ARGS[@]+"${CROSS_ARGS[@]}"}"; then
+  echo "[release] ABORTED: Cross-repo multi-dimension regression failed. Restoring VERSION=${PREV_VER}." >&2
   exit 1
 fi
 

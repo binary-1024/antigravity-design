@@ -385,6 +385,8 @@ class CodeTruthIndex:
     code_identifiers: set[str] = field(default_factory=set)
     cli_flags: set[str] = field(default_factory=set)
     script_cli_flags: dict[str, set[str]] = field(default_factory=dict)
+    _prepared_symbols: list[tuple[str, str, int, frozenset[str]]] = field(default_factory=list, repr=False)
+    _close_symbol_cache: dict[tuple[str, int], list[str]] = field(default_factory=dict, repr=False)
 
 
 def run_git(cwd: Path, *args: str, timeout: int = 8) -> tuple[int, str]:
@@ -771,27 +773,66 @@ def split_identifier_stems(name: str) -> set[str]:
     return {p for p in parts if len(p) >= 3 and not p.isdigit()}
 
 
-def find_close_symbols(target: str, candidates: set[str], limit: int = 3) -> list[str]:
+def find_close_symbols(
+    target: str,
+    candidates: set[str],
+    limit: int = 3,
+    truth: CodeTruthIndex | None = None,
+) -> list[str]:
     if not candidates:
         return []
+    cache_key = (target, limit)
+    if truth is not None and truth.defined_symbols is candidates:
+        cached = truth._close_symbol_cache.get(cache_key)
+        if cached is not None:
+            return list(cached)
+        if not truth._prepared_symbols:
+            truth._prepared_symbols = [
+                (c, c.lower(), len(c), frozenset(split_identifier_stems(c)))
+                for c in candidates
+                if len(c) >= 4
+            ]
+        prepared = truth._prepared_symbols
+    else:
+        prepared = [
+            (c, c.lower(), len(c), frozenset(split_identifier_stems(c)))
+            for c in candidates
+            if len(c) >= 4
+        ]
+
     tgt_lower = target.lower()
-    tgt_stems = split_identifier_stems(target)
+    tgt_len = len(tgt_lower)
+    tgt_stems = frozenset(split_identifier_stems(target))
+    sm = difflib.SequenceMatcher(None, "", tgt_lower, autojunk=False)
     scored: list[tuple[float, str]] = []
 
-    for cand in candidates:
-        if cand == target or len(cand) < 4:
+    for cand, cand_lower, cand_len, cand_stems in prepared:
+        if cand == target:
             continue
-        seq_ratio = difflib.SequenceMatcher(None, tgt_lower, cand.lower()).ratio()
-        cand_stems = split_identifier_stems(cand)
-        shared = len(tgt_stems & cand_stems)
-        union = max(1, len(tgt_stems | cand_stems))
-        stem_bonus = 0.25 * (shared / union) if shared >= 1 else 0.0
-        score = seq_ratio + stem_bonus
-        if seq_ratio >= 0.64 or (shared >= 2 and score >= 0.50) or (shared >= 1 and seq_ratio >= 0.46):
-            scored.append((score, cand))
+        shared = len(tgt_stems & cand_stems) if (tgt_stems and cand_stems) else 0
+        if shared == 0:
+            stem_bonus = 0.0
+            min_seq = 0.64
+        else:
+            union = max(1, len(tgt_stems | cand_stems))
+            stem_bonus = 0.25 * (shared / union)
+            min_seq = min(0.46, max(0.0, 0.50 - stem_bonus)) if shared >= 2 else 0.46
+
+        min_len = tgt_len if tgt_len < cand_len else cand_len
+        if (2.0 * min_len) / (tgt_len + cand_len) < min_seq:
+            continue
+        sm.set_seq1(cand_lower)
+        if sm.quick_ratio() < min_seq:
+            continue
+        seq_ratio = difflib.SequenceMatcher(None, tgt_lower, cand_lower).ratio()
+        if seq_ratio >= min_seq:
+            scored.append((seq_ratio + stem_bonus, cand))
 
     scored.sort(key=lambda x: (-x[0], x[1]))
-    return [c for _, c in scored[:limit]]
+    result = [c for _, c in scored[:limit]]
+    if truth is not None and truth.defined_symbols is candidates:
+        truth._close_symbol_cache[cache_key] = result
+    return list(result)
 
 
 def find_close_paths(target_path: str, truth: CodeTruthIndex, limit: int = 3) -> list[str]:
@@ -1027,7 +1068,7 @@ def _scan_shell_fenced_block(
                                 "line": lineno,
                                 "section": sec.title,
                                 "target": norm_p,
-                                "close_matches": find_close_paths(norm_p, truth),
+                                "close_matches": [] if exempted else find_close_paths(norm_p, truth),
                                 "detail": f"Shell command references missing script/file '{norm_p}'.",
                                 "exempted": exempted,
                             }
@@ -1351,7 +1392,7 @@ def scan_single_doc(
                             "line": lineno,
                             "section": sec.title,
                             "target": raw_target if err_kind == "line_anchor_oob" else norm_path,
-                            "close_matches": find_close_paths(norm_path, truth),
+                            "close_matches": [] if exempted else find_close_paths(norm_path, truth),
                             "detail": (
                                 f"Line anchor #{ln_s} exceeds {norm_path} length ({truth.file_line_counts.get(norm_path)} lines)."
                                 if err_kind == "line_anchor_oob"
@@ -1389,7 +1430,7 @@ def scan_single_doc(
                                 "line": lineno,
                                 "section": sec.title,
                                 "target": span if err_kind == "line_anchor_oob" else norm_path,
-                                "close_matches": find_close_paths(norm_path, truth),
+                                "close_matches": [] if exempted else find_close_paths(norm_path, truth),
                                 "detail": (
                                     f"Line anchor #{ln_s} exceeds {norm_path} length ({truth.file_line_counts.get(norm_path)} lines)."
                                     if err_kind == "line_anchor_oob"
@@ -1456,7 +1497,7 @@ def scan_single_doc(
                                 "line": lineno,
                                 "section": sec.title,
                                 "target": sym,
-                                "close_matches": find_close_symbols(sym, truth.defined_symbols),
+                                "close_matches": [] if exempted else find_close_symbols(sym, truth.defined_symbols, truth=truth),
                                 "detail": f"Explicit call '{sym}()' has zero matches in codebase AST/declarations.",
                                 "exempted": exempted,
                             }
@@ -1481,7 +1522,7 @@ def scan_single_doc(
                                 "line": lineno,
                                 "section": sec.title,
                                 "target": sym,
-                                "close_matches": find_close_symbols(sym, truth.defined_symbols),
+                                "close_matches": [] if exempted else find_close_symbols(sym, truth.defined_symbols, truth=truth),
                                 "detail": f"Identifier '{sym}' not found in codebase symbols (verify rename vs external field).",
                                 "exempted": exempted,
                             }

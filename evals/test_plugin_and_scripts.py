@@ -1930,6 +1930,164 @@ def run_all_checks() -> dict[str, Any]:
         ),
     )
 
+    # --- H28: Fail-closed telemetry PermissionError guard (exit=3), 12K-symbol doc_truth_scan speedup & cross_repo_regression ---
+    cross_reg_script = REPO_ROOT / "evals" / "cross_repo_regression.py"
+    cross_reg_ref = REPO_ROOT / "evals" / "baselines" / "cross_repo_regression_reference.json"
+    with tempfile.TemporaryDirectory(prefix="agy_eval_h28_") as tmp_h28:
+        b28 = Path(tmp_h28)
+        # 1) Telemetry PermissionError fail-closed (exit=3, zero watermark mutation, zero false-zero digest)
+        locked_brain = b28 / "locked_brain"
+        locked_brain.mkdir()
+        out_28 = b28 / "reports" / "daily"
+        out_28.mkdir(parents=True)
+        wm_28 = out_28 / ".telemetry_watermark.json"
+        sentinel_wm = {"last_window_end_utc": "2026-12-07T06:00:00+00:00", "last_duration_hours": 24.0}
+        wm_28.write_text(json.dumps(sentinel_wm), encoding="utf-8")
+
+        if os.geteuid() != 0:
+            locked_brain.chmod(0o000)
+            try:
+                rc_fc1, out_fc1 = run_py(
+                    DAILY_TELEMETRY_SCRIPT,
+                    "--brain-dir",
+                    str(locked_brain),
+                    "--output-dir",
+                    str(out_28),
+                    "--since-last-run",
+                    "--write-digest",
+                    "--update-watermark",
+                )
+            finally:
+                locked_brain.chmod(0o755)
+            wm_unchanged_1 = json.loads(wm_28.read_text(encoding="utf-8")) == sentinel_wm
+            no_digest_1 = not list(out_28.glob(".telemetry_digest_*.json"))
+
+            conv_logs = locked_brain / "conv-locked-01" / ".system_generated" / "logs"
+            conv_logs.mkdir(parents=True)
+            locked_tx = conv_logs / "transcript.jsonl"
+            locked_tx.write_text('{"step_index":0,"type":"USER_INPUT","content":"hi"}\n', encoding="utf-8")
+            locked_tx.chmod(0o000)
+            try:
+                rc_fc2, out_fc2 = run_py(
+                    DAILY_TELEMETRY_SCRIPT,
+                    "--brain-dir",
+                    str(locked_brain),
+                    "--output-dir",
+                    str(out_28),
+                    "--since-last-run",
+                    "--write-digest",
+                    "--update-watermark",
+                )
+            finally:
+                locked_tx.chmod(0o644)
+            wm_unchanged_2 = json.loads(wm_28.read_text(encoding="utf-8")) == sentinel_wm
+            no_digest_2 = not list(out_28.glob(".telemetry_digest_*.json"))
+            fail_closed_perm_ok = (
+                rc_fc1 == 3
+                and "Refusing to emit false-zero digest or advance watermark" in out_fc1
+                and wm_unchanged_1
+                and no_digest_1
+                and rc_fc2 == 3
+                and wm_unchanged_2
+                and no_digest_2
+            )
+        else:
+            fail_closed_perm_ok = True
+
+        # 2) 12K-symbol doc_truth_scan close-symbol pruning latency & equivalence
+        import importlib.util
+        import time as _time
+
+        spec_dts = importlib.util.spec_from_file_location("dts_h28", DOC_SCAN_SCRIPT)
+        assert spec_dts and spec_dts.loader
+        dts_mod = importlib.util.module_from_spec(spec_dts)
+        sys.modules["dts_h28"] = dts_mod
+        spec_dts.loader.exec_module(dts_mod)
+        truth_12k = dts_mod.CodeTruthIndex()
+        truth_12k.defined_symbols = {f"synthetic_module_helper_{idx:05d}_handler" for idx in range(12_000)} | {
+            "compute_r2_blocked_coverage",
+            "compute_blocked_coverage",
+        }
+        t0_sym = _time.monotonic()
+        hits_12k: list[str] = []
+        for idx in range(80):
+            q = "compute_unblocked_frontier_symbols" if idx % 2 == 0 else f"missing_frontier_probe_{idx}"
+            res_q = dts_mod.find_close_symbols(q, truth_12k.defined_symbols, truth=truth_12k)
+            if idx == 0:
+                hits_12k = res_q
+        dt_sym = _time.monotonic() - t0_sym
+        speedup_12k_ok = dt_sym < 3.0 and "compute_r2_blocked_coverage" in hits_12k
+
+        # 3) cross_repo_regression.py commit-anchored baseline match & drift detection
+        demo_repo = b28 / "demo_repo"
+        demo_repo.mkdir()
+        init_git_repo(demo_repo)
+        (demo_repo / "src").mkdir()
+        (demo_repo / "src" / "core.py").write_text("def verify_auth(tok: str) -> bool:\n    return bool(tok)\n", encoding="utf-8")
+        (demo_repo / "tests").mkdir()
+        (demo_repo / "tests" / "test_core.py").write_text(
+            "import unittest\nfrom src.core import verify_auth\nclass T(unittest.TestCase):\n"
+            "    def test_auth(self):\n        self.assertTrue(verify_auth('ok'))\n        self.assertFalse(verify_auth(''))\n",
+            encoding="utf-8",
+        )
+        (demo_repo / "README.md").write_text("# Demo\n\nCalls `verify_auth()` in `src/core.py`.\n", encoding="utf-8")
+        git_commit_all(demo_repo, "init clean demo repo")
+        base_28 = b28 / "cross_base.json"
+        rc_cr1, out_cr1 = run_py(
+            cross_reg_script,
+            "--repo",
+            f"demo={demo_repo}",
+            "--baseline",
+            str(base_28),
+            "--save-baseline",
+            "--skip-telemetry",
+            "--json",
+        )
+        rc_cr2, out_cr2 = run_py(
+            cross_reg_script,
+            "--repo",
+            f"demo={demo_repo}",
+            "--baseline",
+            str(base_28),
+            "--skip-telemetry",
+            "--json",
+        )
+        d_cr2 = json.loads(out_cr2) if rc_cr2 == 0 and out_cr2.strip() else {}
+        # Tamper baseline expected hard_errors at identical git_head -> must fail drift detection!
+        tampered = json.loads(base_28.read_text(encoding="utf-8"))
+        tampered["repositories"]["demo"]["dimensions"]["doc_truth_scan"]["hard_errors"] = 9
+        base_28.write_text(json.dumps(tampered), encoding="utf-8")
+        rc_cr3, out_cr3 = run_py(
+            cross_reg_script,
+            "--repo",
+            f"demo={demo_repo}",
+            "--baseline",
+            str(base_28),
+            "--skip-telemetry",
+            "--json",
+        )
+        d_cr3 = json.loads(out_cr3) if out_cr3.strip().startswith("{") else {}
+        ref_doc = json.loads(cross_reg_ref.read_text(encoding="utf-8")) if cross_reg_ref.is_file() else {}
+        cross_reg_ok = (
+            cross_reg_script.is_file()
+            and rc_cr1 == 0
+            and rc_cr2 == 0
+            and d_cr2.get("passed") is True
+            and d_cr2.get("baseline_comparisons", [{}])[0].get("state") == "EXACT_HEAD_MATCH"
+            and rc_cr3 == 1
+            and d_cr3.get("passed") is False
+            and any("drifted at identical git_head" in f for f in d_cr3.get("failures", []))
+            and "antigravity-design" in (ref_doc.get("repositories") or {})
+        )
+
+    h28_ok = fail_closed_perm_ok and speedup_12k_ok and cross_reg_ok
+    record(
+        "H28_telemetry_fail_closed_doc_speedup_and_cross_repo_regression",
+        "script_coverage",
+        h28_ok,
+        f"fail_closed_exit3={fail_closed_perm_ok}, sym_12k_dt={dt_sym:.3f}s (<3.0s, hit={bool(hits_12k)}), cross_reg={cross_reg_ok}",
+    )
+
     # --- S07: Self-dogfooding gate on `antigravity-design` repository itself ---
     rc_self, out_self = run_py(DOC_SCAN_SCRIPT, "--root", str(REPO_ROOT), "--json")
     d_self = json.loads(out_self) if rc_self == 0 else {}

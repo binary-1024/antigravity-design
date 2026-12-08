@@ -4,6 +4,18 @@
 
 ---
 
+## [0.7.2] - 2026-12-08
+
+### 新增 (Added)
+- **跨真仓多维度常态化回归套件 [`evals/cross_repo_regression.py`](./evals/cross_repo_regression.py) 与锚定基线 [`cross_repo_regression_reference.json`](./evals/baselines/cross_repo_regression_reference.json)**：将历次迭代分批引入的五大实测维度（`preflight_check` 多栈探针、`doc_truth_scan` 文档账实扫描、`agent_data_bench_scan` 数据契约与盲测扫描、`code_health_scan` 代码健康测绘、`daily_agent_telemetry` 全机只读遥测探针）统一固化为只读零污染回归脚本并接入 [`scripts/release.sh`](./scripts/release.sh) 发版必过门禁；当外部被测真仓（如 `security-guard`、`security-agent`）处于相同 `git_head` 时强制校验 `hard_errors` / `advisories` 零漂移，工作树哈希变动即判定违规。
+- **第 39 项离线确定性防回归检查（`H28`）**：在 [`evals/test_plugin_and_scripts.py`](./evals/test_plugin_and_scripts.py) 中覆盖 `daily_agent_telemetry.py` 目录/文件级 `PermissionError` 失败关闭（`exit=3` 且零水位线污损）、`12,000` 符号库 `doc_truth_scan` 近似匹配耗时上限（`< 3.0s`）及 `cross_repo_regression.py` 同提交漂移拦截状态机（离线门禁扩展至 **`39 / 39, 100.0%`**）。
+
+### 修复与性能优化 (Fixed & Optimized)
+- **遥测脚本沙盒权限失败关闭（Fail-Closed `exit=3`）**（由凌晨 `02:00` 无人值守首跑跨维回归检出）：修复 [`daily_agent_telemetry.py`](./ops/skills/agent-daily-retrospective/scripts/daily_agent_telemetry.py) 中 Python `Path.is_dir()` / `Path.is_file()` 与 `except OSError` 静默吞没 `PermissionError` 的隐患——改用 `os.stat` / `os.listdir` 显式区分目录不存在（`exit=2`）与权限阻断（`exit=3`），遇沙盒拦截时拒绝写出假零摘要或推进 `.telemetry_watermark.json`，并在 [`agent-daily-retrospective/SKILL.md`](./ops/skills/agent-daily-retrospective/SKILL.md) 明确 `exit=3` 权限阻断诊断报告规范。
+- **`doc_truth_scan.py` 万级符号库近似匹配提速 `21.7x`**：在 [`doc_truth_scan.py`](./plugins/agy-project-pilot/skills/doc-truth-reconciler/scripts/doc_truth_scan.py) 中为 `CodeTruthIndex` 增加标识符词干预索引与结果缓存、跳过已豁免历史项的近似搜索，并在 `SequenceMatcher.ratio()` 前引入长度比与字符多重集双重精确数学上界剪枝；在 `79.1K` LOC / `11,797` 符号的 `security-guard` 上扫描耗时从 `56.55s` 降至 **`2.60s`（`-95.4%`）**，检出结果 `100%` 逐项一致。
+
+---
+
 ## [0.7.1] - 2026-12-07
 
 ### 新增 (Added)

@@ -13,7 +13,7 @@ antigravity-design/
 ├── .gitignore                               # 沙箱运行目录、虚拟环境、本地评测台账与每日遥测日报忽略规则
 ├── .agents/
 │   └── skills.json                          # 本仓工作区级技能挂载清单（仅在本仓及绑定本仓的定时任务生效，业务仓零常驻）
-├── CHANGELOG.md                             # 全版本发布记录与升级指南（v0.0.1 -> v0.7.1）
+├── CHANGELOG.md                             # 全版本发布记录与升级指南（v0.0.1 -> v0.7.2）
 ├── VERSION                                  # 当前语义化版本号（与双插件 plugin.json 严格一致）
 ├── docs/
 │   ├── methodology-and-design-rationale.md  # 十六大工程设计点、演进动机与收敛方法论档案
@@ -25,8 +25,11 @@ antigravity-design/
 │       └── antigravity-community-guide-notes.md # 早期外部社区实战文章读书笔记归档
 ├── evals/
 │   ├── README.md                            # 评测套件运行指南
-│   ├── test_plugin_and_scripts.py           # 38 项离线确定性测试（双插件规范、便携包同步校验、五技能对称门禁、三大扫描器、每日增量遥测切片器与本仓自检）
+│   ├── test_plugin_and_scripts.py           # 39 项离线确定性测试（双插件规范、便携包同步校验、五技能对称门禁、三大扫描器、每日遥测失败关闭与本仓自检）
+│   ├── cross_repo_regression.py             # 跨真仓（本仓 + 外部业务大仓）+ 全机遥测五大历史维度常态化只读回归套件
 │   ├── stage_and_grade.py                   # 10 道中性盲测目录（ws_01..ws_10）顶层会话运行器与判分器
+│   ├── baselines/
+│   │   └── cross_repo_regression_reference.json # 跨真仓多维度回归提交锚定基线快照
 │   └── reports/                             # 历次发版实测基准与回归报告归档
 │       ├── README.md                        # 版本评测报告归档导航索引（v0.0.1 -> v0.7.1）
 │       ├── v0.7.1-systemic-remediation-and-daily-telemetry.md # v0.7.1 五插件技能 + 每日遥测 10 题（46/46）同批次全盲评测报告
@@ -99,12 +102,13 @@ antigravity-design/
 ## 3. 日常迭代与发版工作流
 
 ```bash
-# 1. 修改 plugins/ 后同步刷新跨 Agent 便携包并运行全量 38 项确定性门禁测试
+# 1. 修改 plugins/ 后同步刷新跨 Agent 便携包并运行全量 39 项确定性门禁 + 跨真仓五维回归测试
 python3 scripts/build-portable-skills.py
 python3 evals/test_plugin_and_scripts.py
+python3 evals/cross_repo_regression.py
 
-# 2. 一键发版（自动更新双插件版本、重算便携 skills/、跑满门禁测试、原子提交打 Tag 并同步本机全局双插件）
-./scripts/release.sh 0.7.1 "全仓审计加固：修复遥测/围栏四项边界缺陷、对齐五技能反向路由并新增第 10 道盲测题"
+# 2. 一键发版（自动更新双插件版本、重算便携 skills/、跑满离线门禁与跨仓回归测试、原子提交打 Tag 并同步本机全局双插件）
+./scripts/release.sh 0.7.2 "固化跨真仓五维常态化回归套件、遥测沙盒权限失败关闭守卫与万级符号扫描 21x 提速"
 
 # 3. 普通提交后手动或通过 .githooks 自动同步本机全局双插件
 ./scripts/sync-global.sh
