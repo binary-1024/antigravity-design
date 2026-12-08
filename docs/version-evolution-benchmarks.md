@@ -5,7 +5,20 @@
 2. **不消耗模型额度的本地静态规范、缺陷检出率与干净样本零误报测试**（[test_plugin_and_scripts.py](../evals/test_plugin_and_scripts.py)，`10` 项扩展至 `39` 项）；
 3. **10 道无剧透沙箱真机盲测（Touchstone Suite，`ws_01`～`ws_10`）全量同口径前后对比**（[stage_and_grade.py](../evals/stage_and_grade.py)，含 `v0.7.1` 双插件五技能 + 工作区复盘技能同批次 **`10/10` 题（`46/46, 100.0%`）**顶层实测与 `v0.6.0` `9/9` 基线对照，详见 [v0.7.1-systemic-remediation-and-daily-telemetry.md](../evals/reports/v0.7.1-systemic-remediation-and-daily-telemetry.md) 与 [v0.6.0-dual-plugin-and-code-health.md](../evals/reports/v0.6.0-dual-plugin-and-code-health.md)）；
 4. **跨项目真实生产轨迹（`194` 段深度复盘 / `207` 段触发率统计 / `23,817` 次工具调用）治理前后故障率对比**（核对自 [agentic-coding-empirical-report.md](./agentic-coding-empirical-report.md)）；
-5. **跨真仓五大历史维度常态化只读回归矩阵**（[cross_repo_regression.py](../evals/cross_repo_regression.py) + [cross_repo_regression_reference.json](../evals/baselines/cross_repo_regression_reference.json)）。
+5. **跨真仓五大历史维度常态化只读回归矩阵**（[cross_repo_regression.py](../evals/cross_repo_regression.py) + [cross_repo_regression_reference.json](../evals/baselines/cross_repo_regression_reference.json)，`v0.7.2` 全维度深度对比分析专篇见 [v0.7.2-multi-dimension-regression-and-evolution-analysis.md](../evals/reports/v0.7.2-multi-dimension-regression-and-evolution-analysis.md)）。
+
+---
+
+## 零、核心大盘统计总览：早期基线 vs `v0.7.2` 提升幅度速览
+
+| 评测大盘维度 | 早期基线（`v0.0.1` / `v0.3.0` / `Era 1`） | **`v0.7.2` 最新实测** | 相比早期净提升 / 收敛幅度 |
+| :--- | :---: | :---: | :--- |
+| **能力规模 vs 常驻上下文税** | `1` 个技能 / 常驻 `2,039–2,484 B` / 目标仓 `AGENTS.md` `2,772 B` | **双插件 `5` 技能 + 便携包 + 治理仓复盘技能** / 常驻 **`2,494 B`** / 目标仓 `AGENTS.md` **`1,361–1,493 B`** | 技能数扩展 **`6.0x`** 下常驻严锁 `<= 2.5 KB`；目标仓 `AGENTS.md` 瘦身 **`-46.1%～-50.9%`** |
+| **离线静态与脚本覆盖基准** | `7 / 10` (`70.0%`) | **`39 / 39` (`100.0%`)** | 通过率 **`+30.0pp`**，防回归检查覆盖面扩展 **`3.9x`**，干净对照组 **`0` 误报** |
+| **真机沙箱盲测总通过率** | `18 / 22` (`81.8%`, `6` 题) | **`46 / 46` (`100.0%`, `10` 题)** | 通过率 **`+18.2pp`**，五插件技能 + 工作区技能 **`100%` 零误触发、零串台** |
+| **高频日常研发开销（`Case 01–04`）** | `33` 步 / `36` 工具 / `757,482` 总上下文 / `33,990` 输出 | **`18` 步 / `20` 工具 / `346,684` 总上下文 / `20,316` 输出** | 规划步数 **`-45.5%`**、工具调用 **`-44.4%`**、总上下文 **`-54.2%`**、输出 Token **`-40.2%`** |
+| **生产环境运行时摩擦与误报** `[跨仓实证]` | `35` 次 `PATH` 报错、`38` 次 `python3 -c` 报错、命令摩擦率 `5.81%`、本仓自扫 `46` 误报 | `PATH` / `python3 -c` / 本仓误报均归 **`0`**，命令摩擦率 `2.11%`，`>40KB` 文档 `2` 次切片读取 | 语法/路径/自扫误报 **`-100.0%`**，命令摩擦 **`-63.7%`**，大文档盲翻消除 **`~98.6%`** |
+| **跨万行真仓扫描性能与稳定性** `[跨仓实证]` | `security-guard`（`11.8K` 符号）文档扫描 `56.55s`；早期机械代码告警 `194` 条 | 文档扫描 **`2.60s`**；代码告警稳定 `20–21` 条（`3.56s`）；遥测阻断严格 `exit=3` | 万级符号文档扫描**提速 `21.7x`（耗时 `-95.4%`）**；机械噪音**压降 `-89.2%～-89.7%`** 且同工作树 `0` 漂移 |
 
 ---
 

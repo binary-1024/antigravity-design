@@ -28,7 +28,9 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import os
 import subprocess
 import sys
 import time
@@ -70,9 +72,10 @@ LATENCY_BUDGET_SEC = {
 }
 
 
-def _git_head_and_status(repo_dir: Path) -> tuple[str | None, str | None]:
+def _git_repo_state(repo_dir: Path) -> tuple[str | None, str | None, bool, str | None]:
+    """Return (head_sha, status_porcelain, worktree_clean, worktree_fingerprint)."""
     if not (repo_dir / ".git").exists():
-        return None, None
+        return None, None, True, None
     try:
         head = subprocess.run(
             ["git", "--no-optional-locks", "-C", str(repo_dir), "rev-parse", "--short=12", "HEAD"],
@@ -88,9 +91,57 @@ def _git_head_and_status(repo_dir: Path) -> tuple[str | None, str | None]:
         )
         head_sha = head.stdout.strip() if head.returncode == 0 else None
         status_txt = status.stdout if status.returncode == 0 else None
-        return head_sha, status_txt
+        if head_sha is None or status_txt is None:
+            return head_sha, status_txt, False, None
+        if status_txt == "":
+            return head_sha, "", True, f"{head_sha}:clean"
+
+        diff_proc = subprocess.run(
+            ["git", "--no-optional-locks", "-C", str(repo_dir), "diff", "--no-ext-diff", "HEAD"],
+            capture_output=True,
+            timeout=8,
+        )
+        h = hashlib.sha256()
+        h.update(status_txt.encode("utf-8", errors="replace"))
+        h.update(b"\0")
+        if diff_proc.returncode == 0:
+            h.update(diff_proc.stdout)
+        h.update(b"\0")
+
+        untracked_budget = 1000
+        for raw_line in sorted(status_txt.splitlines()):
+            if not raw_line.startswith("?? "):
+                continue
+            rel_raw = raw_line[3:].strip().strip('"')
+            target = repo_dir / rel_raw
+            try:
+                if target.is_file():
+                    st = target.stat()
+                    h.update(f"F:{rel_raw}:{st.st_size}:{st.st_mtime_ns}\n".encode("utf-8", errors="replace"))
+                    untracked_budget -= 1
+                elif target.is_dir():
+                    for root_s, dirs, files in os.walk(target):
+                        dirs.sort()
+                        for fn in sorted(files):
+                            if not fn.endswith((".py", ".md", ".json", ".jsonl", ".toml", ".yaml", ".yml", ".sh")):
+                                continue
+                            fp = Path(root_s) / fn
+                            st = fp.stat()
+                            rel_fp = fp.relative_to(repo_dir).as_posix()
+                            h.update(f"F:{rel_fp}:{st.st_size}:{st.st_mtime_ns}\n".encode("utf-8", errors="replace"))
+                            untracked_budget -= 1
+                            if untracked_budget <= 0:
+                                break
+                        if untracked_budget <= 0:
+                            break
+            except OSError:
+                h.update(f"ERR:{rel_raw}\n".encode("utf-8", errors="replace"))
+            if untracked_budget <= 0:
+                break
+
+        return head_sha, status_txt, False, f"{head_sha}:dirty:{h.hexdigest()[:12]}"
     except (OSError, subprocess.SubprocessError):
-        return None, None
+        return None, None, False, None
 
 
 def _run_scanner_cmd(cmd: list[str], timeout_sec: float) -> tuple[int, str, str, float]:
@@ -106,7 +157,7 @@ def _run_scanner_cmd(cmd: list[str], timeout_sec: float) -> tuple[int, str, str,
 
 
 def evaluate_single_repo(label: str, repo_dir: Path, is_self: bool) -> dict[str, Any]:
-    head_before, status_before = _git_head_and_status(repo_dir)
+    head_before, status_before, clean_before, fp_before = _git_repo_state(repo_dir)
     dims: dict[str, Any] = {}
     failures: list[str] = []
 
@@ -187,7 +238,7 @@ def evaluate_single_repo(label: str, repo_dir: Path, is_self: bool) -> dict[str,
         "passed": code_ok,
     }
 
-    _, status_after = _git_head_and_status(repo_dir)
+    _, status_after, _, _ = _git_repo_state(repo_dir)
     read_only_preserved = status_before == status_after
     if not read_only_preserved:
         failures.append(f"READ-ONLY VIOLATION: working tree status changed on {label}!")
@@ -198,6 +249,8 @@ def evaluate_single_repo(label: str, repo_dir: Path, is_self: bool) -> dict[str,
         "is_self": is_self,
         "status": "Evaluated",
         "git_head": head_before,
+        "worktree_clean": clean_before,
+        "worktree_fingerprint": fp_before,
         "read_only_preserved": read_only_preserved,
         "dimensions": dims,
         "failures": failures,
@@ -248,6 +301,13 @@ def compare_with_baseline(
             and bool(res.get("git_head"))
             and res.get("git_head") == b_entry.get("git_head")
         )
+        cur_fp = res.get("worktree_fingerprint")
+        base_fp = b_entry.get("worktree_fingerprint")
+        cur_clean = bool(res.get("worktree_clean", False))
+        same_worktree = same_head and (
+            (bool(cur_fp) and bool(base_fp) and cur_fp == base_fp)
+            or (base_fp is None and cur_clean)
+        )
         b_dims = b_entry.get("dimensions") or {}
         deltas: dict[str, Any] = {}
         for dname in ("doc_truth_scan", "agent_data_bench_scan", "code_health_scan"):
@@ -267,14 +327,22 @@ def compare_with_baseline(
                 "baseline_sec": old_d.get("elapsed_sec"),
                 "current_sec": cur_d.get("elapsed_sec"),
             }
-            if same_head and (he_delta != 0 or adv_delta != 0):
+            if same_worktree and (he_delta != 0 or adv_delta != 0):
                 drift_errors.append(
-                    f"{label}/{dname} drifted at identical git_head={res['git_head']}: "
+                    f"{label}/{dname} drifted at identical git_head={res['git_head']} "
+                    f"(worktree={cur_fp}): "
                     f"hard_errors {old_d.get('hard_errors')}->{cur_d.get('hard_errors')}, "
                     f"advisories {old_d.get('advisories')}->{cur_d.get('advisories')}"
                 )
 
-        state = "EXACT_HEAD_MATCH" if same_head else ("SELF_CLEAN" if res["is_self"] else f"HEAD_MOVED ({b_entry.get('git_head')} -> {res.get('git_head')})")
+        if res["is_self"]:
+            state = "SELF_CLEAN"
+        elif same_worktree:
+            state = "EXACT_HEAD_MATCH" if cur_clean else "EXACT_WORKTREE_MATCH"
+        elif same_head:
+            state = f"WORKTREE_MODIFIED ({base_fp or 'legacy'} -> {cur_fp})"
+        else:
+            state = f"HEAD_MOVED ({b_entry.get('git_head')} -> {res.get('git_head')})"
         comparisons.append({"label": label, "state": state, "deltas": deltas})
 
     return comparisons, drift_errors
@@ -394,10 +462,12 @@ def main() -> int:
             if r.get("status") == "Evaluated":
                 saved_repos[r["label"]] = {
                     "git_head": r.get("git_head"),
+                    "worktree_clean": r.get("worktree_clean", True),
+                    "worktree_fingerprint": r.get("worktree_fingerprint"),
                     "dimensions": r["dimensions"],
                 }
         new_base = {
-            "schema_version": "1.0",
+            "schema_version": "1.1",
             "recorded_plugin_version": version_str,
             "updated_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "repositories": saved_repos,

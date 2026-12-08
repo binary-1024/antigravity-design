@@ -7,7 +7,7 @@
 ## [0.7.2] - 2026-12-08
 
 ### 新增 (Added)
-- **跨真仓多维度常态化回归套件 [`evals/cross_repo_regression.py`](./evals/cross_repo_regression.py) 与锚定基线 [`cross_repo_regression_reference.json`](./evals/baselines/cross_repo_regression_reference.json)**：将历次迭代分批引入的五大实测维度（`preflight_check` 多栈探针、`doc_truth_scan` 文档账实扫描、`agent_data_bench_scan` 数据契约与盲测扫描、`code_health_scan` 代码健康测绘、`daily_agent_telemetry` 全机只读遥测探针）统一固化为只读零污染回归脚本并接入 [`scripts/release.sh`](./scripts/release.sh) 发版必过门禁；当外部被测真仓（如 `security-guard`、`security-agent`）处于相同 `git_head` 时强制校验 `hard_errors` / `advisories` 零漂移，工作树哈希变动即判定违规。
+- **跨真仓多维度常态化回归套件 [`evals/cross_repo_regression.py`](./evals/cross_repo_regression.py)、锚定基线 [`cross_repo_regression_reference.json`](./evals/baselines/cross_repo_regression_reference.json) 与 [`v0.7.2` 全周期演进对比深度分析报告](./evals/reports/v0.7.2-multi-dimension-regression-and-evolution-analysis.md)**：将历次迭代分批引入的五大实测维度（`preflight_check` 多栈探针、`doc_truth_scan` 文档账实扫描、`agent_data_bench_scan` 数据契约与盲测扫描、`code_health_scan` 代码健康测绘、`daily_agent_telemetry` 全机只读遥测探针）统一固化为只读零污染回归脚本并接入 [`scripts/release.sh`](./scripts/release.sh) 发版必过门禁；当外部被测真仓（如 `security-guard`、`security-agent`）处于相同 `git_head` 时强制校验 `hard_errors` / `advisories` 零漂移，工作树哈希变动即判定违规。
 - **第 39 项离线确定性防回归检查（`H28`）**：在 [`evals/test_plugin_and_scripts.py`](./evals/test_plugin_and_scripts.py) 中覆盖 `daily_agent_telemetry.py` 目录/文件级 `PermissionError` 失败关闭（`exit=3` 且零水位线污损）、`12,000` 符号库 `doc_truth_scan` 近似匹配耗时上限（`< 3.0s`）及 `cross_repo_regression.py` 同提交漂移拦截状态机（离线门禁扩展至 **`39 / 39, 100.0%`**）。
 
 ### 修复与性能优化 (Fixed & Optimized)

@@ -1,7 +1,7 @@
 # 代码健康评估 Skill 职责分工与度量方法论设计文档（`code-health-auditor`）
 
 - **所属插件**：[agy-project-pilot](../plugins/agy-project-pilot/README.md)（通用软件工程底座） -> [code-health-auditor](../plugins/agy-project-pilot/skills/code-health-auditor/SKILL.md)
-- **关联总纲**：[设计方法论全景档案](./methodology-and-design-rationale.md) · [算法公式与术语全解手册](./theory-and-terminology-guide.md)
+- **关联总纲与常态化回归**：[设计方法论全景档案](./methodology-and-design-rationale.md) · [算法公式与术语全解手册](./theory-and-terminology-guide.md) · [版本演进与跨真仓量化总账](./version-evolution-benchmarks.md)（由 [cross_repo_regression.py](../evals/cross_repo_regression.py) 常态化锁定 `<=600` 行脚本跨真仓信噪比基线）
 - **文档定位**：明确「驱动大模型做代码质量评估的轻量 Skill」与「传统重型静态分析工程项目」的本质边界；系统吸收业界成熟开源代码度量组件的核心思想，按各自比较优势确立 **轻量测绘脚本（`<= 600` 行硬预算） × 宿主原生工具链 × 大模型语义推演** 的三方协同架构。
 
 ---

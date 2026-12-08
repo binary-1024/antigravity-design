@@ -2067,6 +2067,21 @@ def run_all_checks() -> dict[str, Any]:
             "--json",
         )
         d_cr3 = json.loads(out_cr3) if out_cr3.strip().startswith("{") else {}
+        # Modify uncommitted working tree in demo_repo at identical git_head -> must report WORKTREE_MODIFIED (not false drift)!
+        untampered = json.loads(base_28.read_text(encoding="utf-8"))
+        untampered["repositories"]["demo"]["dimensions"]["doc_truth_scan"]["hard_errors"] = 0
+        base_28.write_text(json.dumps(untampered), encoding="utf-8")
+        (demo_repo / "README.md").write_text("# Demo\n\nCalls `nonexistent_live_wip_symbol()` during active WIP.\n", encoding="utf-8")
+        rc_cr4, out_cr4 = run_py(
+            cross_reg_script,
+            "--repo",
+            f"demo={demo_repo}",
+            "--baseline",
+            str(base_28),
+            "--skip-telemetry",
+            "--json",
+        )
+        d_cr4 = json.loads(out_cr4) if rc_cr4 == 0 and out_cr4.strip() else {}
         ref_doc = json.loads(cross_reg_ref.read_text(encoding="utf-8")) if cross_reg_ref.is_file() else {}
         cross_reg_ok = (
             cross_reg_script.is_file()
@@ -2077,6 +2092,9 @@ def run_all_checks() -> dict[str, Any]:
             and rc_cr3 == 1
             and d_cr3.get("passed") is False
             and any("drifted at identical git_head" in f for f in d_cr3.get("failures", []))
+            and rc_cr4 == 0
+            and d_cr4.get("passed") is True
+            and str(d_cr4.get("baseline_comparisons", [{}])[0].get("state", "")).startswith("WORKTREE_MODIFIED")
             and "antigravity-design" in (ref_doc.get("repositories") or {})
         )
 

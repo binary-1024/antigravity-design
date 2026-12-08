@@ -4,7 +4,7 @@
 
 | 版本节点 | 对应报告 / 记录位置 | 核心里程碑与评测口径 |
 | :---: | :--- | :--- |
-| **`v0.7.2`（跨真仓五维常态化回归、遥测失败关闭与符号扫描 `21x` 提速）** | 收录于 [version-evolution-benchmarks.md](../../docs/version-evolution-benchmarks.md) 与 [CHANGELOG.md](../../CHANGELOG.md) | 固化 [cross_repo_regression.py](../cross_repo_regression.py)（接入 `release.sh` 发版强门禁）、修复定时遥测沙盒 `PermissionError` 失败关闭（`exit=3`）、`doc_truth_scan` `11.8K` 符号库从 `56.55s` 压降至 **`2.60s`**，扩展至 **`39/39` 离线门禁** |
+| **`v0.7.2`（跨真仓五维常态化回归、遥测失败关闭与全周期演进对比总析）** | [v0.7.2-multi-dimension-regression-and-evolution-analysis.md](./v0.7.2-multi-dimension-regression-and-evolution-analysis.md) | 固化 [cross_repo_regression.py](../cross_repo_regression.py)（接入 `release.sh` 发版强门禁）、修复定时遥测沙盒 `PermissionError` 失败关闭（`exit=3`）、`doc_truth_scan` `11.8K` 符号库从 `56.55s` 压降至 **`2.60s`（提速 `21.7x`）**、**`39/39` 离线门禁**及相对 `v0.0.1` 全维度提升幅度深度统计分析 |
 | `v0.7.1`（反单点修补 6 关卡与每日增量遥测全盲归档） | [v0.7.1-systemic-remediation-and-daily-telemetry.md](./v0.7.1-systemic-remediation-and-daily-telemetry.md) | 新增 `systemic-design-and-remediation`（五插件便携技能对称互指）与治理仓专属 `agent-daily-retrospective`（增量水位线遥测切片），`38/38` 离线门禁与 **`10/10` 题（`ws_01`～`ws_10`，`46/46, 100%`）同批次顶层全盲满分** |
 | `v0.6.0`（双插件全盲基准归档） | [v0.6.0-dual-plugin-and-code-health.md](./v0.6.0-dual-plugin-and-code-health.md) | 拆分为 `agy-project-pilot` + `agy-agent-guard` 双插件并导出便携 `skills/`；新增 `<=600` 行测绘仪驱动的 `code-health-auditor`，`35/35` 离线门禁与 `9/9` 题（`41/41, 100%`）顶层全盲满分 |
 | `v0.5.0`（历史归档） | [v0.5.0-data-and-bench-guard.md](./v0.5.0-data-and-bench-guard.md) | 新增 `agent-data-and-bench-guard`、30 项静态与干净样本零误报对照（`100%`）、8 题中性目录（`ws_01`～`ws_08`）顶层独立会话全盲满分（`36/36`） |
@@ -16,4 +16,4 @@
 | `v0.0.2`（历史归档） | [v0.0.2-regression.md](./v0.0.2-regression.md) | 定量分流阈值校准、澄清阶段禁止提前跑初始化脚本、补齐多语言栈探测 |
 | `v0.0.1`（历史归档） | [v0.0.1-baseline.md](./v0.0.1-baseline.md) | 初版单技能基线与首批 6 题沙箱盲测摸底（`18/22`） |
 
-> **阅读提示**：`v0.0.1`～`v0.7.1` 独立报告文件均为对应发版时点的历史冻结快照，早期报告中提及的旧题数、旧版运行目录或已退役手册仅作演进对照；现行五插件技能 + 治理仓复盘技能架构与最新 10 题同批次盲测总表请以 [v0.7.1-systemic-remediation-and-daily-telemetry.md](./v0.7.1-systemic-remediation-and-daily-telemetry.md)、[version-evolution-benchmarks.md](../../docs/version-evolution-benchmarks.md) 与 [README.md](../../README.md) 为准。
+> **阅读提示**：`v0.0.1`～`v0.7.2` 独立报告文件均为对应发版时点的冻结快照，早期报告中提及的旧题数、旧版运行目录或已退役手册仅作演进对照；现行五插件技能 + 治理仓复盘技能架构、五维跨真仓回归与全周期提升大盘请以 [v0.7.2-multi-dimension-regression-and-evolution-analysis.md](./v0.7.2-multi-dimension-regression-and-evolution-analysis.md)、[version-evolution-benchmarks.md](../../docs/version-evolution-benchmarks.md) 与 [README.md](../../README.md) 为准。
