@@ -60,6 +60,7 @@ Before locking in the design or editing code, run `rg` / AST queries to enumerat
 2. **Symmetric Inverses & Lifecycle Duals**:
    - *Transform duals*: `A -> B` and `B -> A` (`1.5.1 <-> v1.5.1`, serialize `<->` deserialize);
    - *Read/Write duals*: Enforce TTL, authorization, and completeness predicates identically on both **cache/short-circuit reads** and **downstream exports/reports**;
+   - *Deploy & infra script duals*: `preflight config render <-> registry/artifact auth <-> runtime proxy/env propagation <-> backup & rollback quoting`;
    - *Control-flow duals*: Happy path + timeout + cancellation + partial failure + malformed payload exits.
 3. **Live-vs-Replay / Prod-vs-Test Parity**: Forbid adding `if provider != "replay"` or `if not is_test` forks in production state machines just to keep legacy fixtures green. Upgrade or version the replay/fixture harness so offline CI tests the real production transitions.
 

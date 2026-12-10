@@ -1,7 +1,7 @@
 {
   "name": "agy-project-pilot",
   "displayName": "Antigravity Project Pilot",
-  "version": "0.7.2",
+  "version": "0.7.3",
   "description": "General software engineering foundation plugin for Google Antigravity: right-sized task routing, pre-commit side-effect checks, lean AGENTS.md bootstrap, 6-gate systemic methodology & problem-class root-cause remediation design, dependency-topology & churn-hotspot code health auditing, and AST/Git code-to-doc reconciliation.",
   "repository": "https://github.com/binary-1024/antigravity-design",
   "logo": "assets/logo.svg",

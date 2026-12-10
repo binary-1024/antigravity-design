@@ -52,6 +52,9 @@ SYSTEM_PATH_PREFIXES = (
     "/usr/",
 )
 EPHEMERAL_ROOT_PREFIXES = ("/tmp/", "/private/tmp/", "/var/folders/", "/private/var/folders/")
+EPHEMERAL_BUCKET_LABEL = "(ephemeral / tmp workspaces)"
+
+HEREDOC_START_RE = re.compile(r"<<-?\s*['\"]?([A-Za-z_][A-Za-z0-9_]*)['\"]?")
 
 USER_REQUEST_RE = re.compile(r"<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>", re.DOTALL)
 STRIP_SYSTEM_BLOCKS_RE = re.compile(
@@ -139,6 +142,30 @@ def is_system_or_scratch_path(fpath: str) -> bool:
         return True
     norm = fpath.replace("\\", "/")
     return any(norm.startswith(pfx) for pfx in SYSTEM_PATH_PREFIXES)
+
+
+def is_ephemeral_project_path(proj: str) -> bool:
+    if not proj or not proj.startswith("/"):
+        return False
+    norm = proj.replace("\\", "/").rstrip("/") + "/"
+    return any(norm.startswith(pfx) for pfx in EPHEMERAL_ROOT_PREFIXES)
+
+
+def strip_heredoc_bodies(cmd: str) -> str:
+    if "<<" not in cmd or "\n" not in cmd:
+        return cmd
+    kept: list[str] = []
+    closing_delim: str | None = None
+    for line in cmd.splitlines():
+        if closing_delim is not None:
+            if line.strip() == closing_delim:
+                closing_delim = None
+            continue
+        kept.append(line)
+        m = HEREDOC_START_RE.search(line)
+        if m:
+            closing_delim = m.group(1)
+    return "\n".join(kept)
 
 
 def infer_repo_root_for_path(fpath: str, cache: dict[str, str | None]) -> str | None:
@@ -307,6 +334,7 @@ def _empty_raw_conv(conv_id: str, tpath: Path) -> dict[str, Any]:
         "commands_total": 0,
         "failed_commands": 0,
         "eperm_hits": 0,
+        "eperm_retry_violation": False,
         "python_dash_c": [],
         "command_failures": [],
         "user_corrections": [],
@@ -318,7 +346,7 @@ def _record_tool_call(
     rec: dict[str, Any],
     in_window: bool,
     repo_cache: dict[str, str | None],
-    pending_cmds: list[str],
+    pending_cmds: list[tuple[str, bool]],
     jsonl_line: int,
 ) -> str:
     name = str(tc.get("name") or "unknown")
@@ -354,9 +382,10 @@ def _record_tool_call(
     rec["tool_counts"][name] += 1
     if name == "run_command":
         cmd = str(args.get("CommandLine") or "")
+        bypass_sb = bool(args.get("BypassSandbox"))
         rec["commands_total"] += 1
-        pending_cmds.append(cmd)
-        if PYTHON_DASH_C_RE.search(cmd):
+        pending_cmds.append((cmd, bypass_sb))
+        if PYTHON_DASH_C_RE.search(strip_heredoc_bodies(cmd)):
             rec["python_dash_c"].append(compact_one_line(cmd, 160))
     elif name == "invoke_subagent":
         rec["subagent_spawns"][str(args.get("TypeName") or "unknown")] += 1
@@ -384,7 +413,9 @@ def parse_single_transcript(
     file_mtime_dt = datetime.fromtimestamp(tpath.stat().st_mtime, tz=timezone.utc)
     last_seen_dt: datetime | None = None
     last_agent_summary = ""
-    pending_cmds: list[str] = []
+    pending_cmds: list[tuple[str, bool]] = []
+    sandboxed_eperm_streak = 0
+    sandboxed_eperm_cmds: set[str] = set()
 
     for lineno, raw_line in enumerate(lines, start=1):
         if not raw_line.strip():
@@ -475,8 +506,10 @@ def parse_single_transcript(
             m_exit = EXIT_LINE_RE.search(header_prefix)
             if m_exit:
                 exit_code = int(m_exit.group(1))
-                last_cmd = pending_cmds.pop(0) if pending_cmds else "(command unavailable)"
-                if exit_code != 0:
+                last_cmd, was_bypass = pending_cmds.pop(0) if pending_cmds else ("(command unavailable)", False)
+                if exit_code == 0:
+                    sandboxed_eperm_streak = 0
+                else:
                     rec["failed_commands"] += 1
                     cmd_out_body = content.split("Command output:", 1)[-1]
                     non_pass_body = "\n".join(
@@ -485,6 +518,16 @@ def parse_single_transcript(
                     is_eperm = bool(EPERM_OUTPUT_RE.search(non_pass_body))
                     if is_eperm:
                         rec["eperm_hits"] += 1
+                        if was_bypass:
+                            sandboxed_eperm_streak = 0
+                        else:
+                            sandboxed_eperm_streak += 1
+                            norm_cmd = compact_one_line(last_cmd, 160)
+                            if sandboxed_eperm_streak >= 2 or norm_cmd in sandboxed_eperm_cmds:
+                                rec["eperm_retry_violation"] = True
+                            sandboxed_eperm_cmds.add(norm_cmd)
+                    elif was_bypass:
+                        sandboxed_eperm_streak = 0
                     if len(rec["command_failures"]) < 5:
                         err_tail = compact_one_line(cmd_out_body, 160)
                         rec["command_failures"].append(
@@ -605,6 +648,7 @@ def build_tree_rollups(
                 "commands_total": sum(m["commands_total"] for m in members),
                 "failed_commands": sum(m["failed_commands"] for m in members),
                 "eperm_hits": sum(m["eperm_hits"] for m in members),
+                "eperm_retry_violation": any(bool(m.get("eperm_retry_violation")) for m in members),
                 "corrupt_lines": sum(m["corrupt_lines"] for m in members),
                 "python_dash_c": py_c[:5],
                 "skills_activated": skills,
@@ -622,7 +666,11 @@ def build_tree_rollups(
     return trees
 
 
-def scan_git_fix_pulse(project_paths: list[str], window_start: datetime) -> list[dict[str, Any]]:
+def scan_git_fix_pulse(
+    project_paths: list[str],
+    window_start: datetime,
+    skip_zero_fix_ephemeral: bool = True,
+) -> list[dict[str, Any]]:
     since_iso = window_start.isoformat(timespec="seconds")
     pulses: list[dict[str, Any]] = []
     for raw_proj in sorted(set(project_paths)):
@@ -670,6 +718,8 @@ def scan_git_fix_pulse(project_paths: list[str], window_start: datetime) -> list
                     fix_file_touches[touched] += 1
 
         if total_commits > 0:
+            if skip_zero_fix_ephemeral and not fix_commits and is_ephemeral_project_path(str(p)):
+                continue
             repeat_fix_files = [
                 {"file": f, "fix_commits_in_window": c}
                 for f, c in fix_file_touches.most_common(5)
@@ -726,7 +776,7 @@ def extract_badcase_slices(trees: list[dict[str, Any]]) -> dict[str, list[dict[s
                     }
                 )
 
-        if t["eperm_hits"] >= 2 or t["python_dash_c"] or t["failed_commands"] >= 2:
+        if t["eperm_hits"] >= 2 or t.get("eperm_retry_violation") or t["python_dash_c"] or t["failed_commands"] >= 2:
             cmd_friction.append(
                 {
                     "root_conversation_id": cid,
@@ -734,14 +784,19 @@ def extract_badcase_slices(trees: list[dict[str, Any]]) -> dict[str, list[dict[s
                     "commands_total": t["commands_total"],
                     "failed_commands": t["failed_commands"],
                     "eperm_hits": t["eperm_hits"],
-                    "eperm_retry_violation": t["eperm_hits"] >= 2,
+                    "eperm_retry_violation": bool(t.get("eperm_retry_violation")),
                     "python_dash_c_violations": t["python_dash_c"],
                     "sample_failures": t["command_failures"][:3],
                 }
             )
 
         unique_mutated = len(t["mutated_files"])
-        if t["planner_steps"] >= 10 and (unique_mutated >= 3 or t["failed_commands"] >= 3) and not t["skills_activated"]:
+        if (
+            not t["is_orphan_subagent"]
+            and t["planner_steps"] >= 10
+            and (unique_mutated >= 3 or t["failed_commands"] >= 3)
+            and not t["skills_activated"]
+        ):
             routing_anomalies.append(
                 {
                     "kind": "skill_under_activation",
@@ -816,6 +871,7 @@ def save_watermark_atomic(wm_path: Path, payload: dict[str, Any]) -> None:
 def aggregate_fleet_summary(
     trees: list[dict[str, Any]],
     prior_summary: dict[str, Any] | None,
+    collapse_ephemeral: bool = True,
 ) -> dict[str, Any]:
     top_sessions = sum(1 for t in trees if not t["is_orphan_subagent"])
     sub_sessions = sum(t["subagent_transcripts_active"] for t in trees) + sum(1 for t in trees if t["is_orphan_subagent"])
@@ -832,17 +888,24 @@ def aggregate_fleet_summary(
     cmds_failed = sum(t["failed_commands"] for t in trees)
     cmd_fail_rate = round(cmds_failed / cmds_total, 4) if cmds_total > 0 else 0.0
     eperm_total = sum(t["eperm_hits"] for t in trees)
-    eperm_retry_sessions = sum(1 for t in trees if t["eperm_hits"] >= 2)
+    eperm_retry_sessions = sum(1 for t in trees if t.get("eperm_retry_violation"))
     py_c_total = sum(len(t["python_dash_c"]) for t in trees)
     corrections_total = sum(len(t["user_corrections"]) for t in trees)
     correction_rate = round(corrections_total / user_turns, 4) if user_turns > 0 else 0.0
 
     skill_counts: Counter[str] = Counter()
     project_rollup: dict[str, dict[str, Any]] = {}
+    ephemeral_dirs_seen: set[str] = set()
     for t in trees:
         for sk in t["skills_activated"]:
             skill_counts[sk] += 1
-        proj = t["primary_project"]
+        raw_proj = t["primary_project"]
+        fold_ephemeral = collapse_ephemeral and is_ephemeral_project_path(raw_proj) and not t["user_corrections"]
+        if fold_ephemeral:
+            ephemeral_dirs_seen.add(raw_proj)
+            proj = EPHEMERAL_BUCKET_LABEL
+        else:
+            proj = raw_proj
         slot = project_rollup.setdefault(
             proj,
             {
@@ -868,6 +931,9 @@ def aggregate_fleet_summary(
         slot["user_corrections"] += len(t["user_corrections"])
         for sk in t["skills_activated"]:
             slot["skills_activated"][sk] += 1
+
+    if EPHEMERAL_BUCKET_LABEL in project_rollup:
+        project_rollup[EPHEMERAL_BUCKET_LABEL]["ephemeral_dir_count"] = len(ephemeral_dirs_seen)
 
     per_project_list: list[dict[str, Any]] = []
     for slot in sorted(project_rollup.values(), key=lambda s: (-s["planner_steps"], s["project"])):
@@ -946,8 +1012,10 @@ def render_markdown_digest(digest: dict[str, Any]) -> str:
     if not s["per_project"]:
         lines.append("- *(No active Agent conversations recorded in this time window.)*")
     for p in s["per_project"]:
+        eph_cnt = p.get("ephemeral_dir_count")
+        proj_disp = f"{p['project']} ({eph_cnt} dirs)" if eph_cnt else p["project"]
         lines.append(
-            f"- **`{p['project']}`**: `{p['conversations']}` conv(s), `{p['user_turns']}` turns, `{p['planner_steps']}` steps, cache=`{p['cache_hit_ratio']*100:.1f}%`, out_tok=`{p['output_tokens']:,}`, failed_cmds=`{p['failed_commands']}`, corrections=`{p['user_corrections']}`, skills=`{p['skills_activated']}`"
+            f"- **`{proj_disp}`**: `{p['conversations']}` conv(s), `{p['user_turns']}` turns, `{p['planner_steps']}` steps, cache=`{p['cache_hit_ratio']*100:.1f}%`, out_tok=`{p['output_tokens']:,}`, failed_cmds=`{p['failed_commands']}`, corrections=`{p['user_corrections']}`, skills=`{p['skills_activated']}`"
         )
 
     lines.extend(["", "## 2. Badcase & Friction Slices"])
@@ -981,7 +1049,118 @@ def render_markdown_digest(digest: dict[str, Any]) -> str:
             f"- **`{gp['project']}`**: `{gp['total_commits']}` commit(s), **`{gp['fix_commit_count']}`** `fix:` commit(s) | repeat_fix_files=`{json.dumps(gp['repeat_fix_files'], ensure_ascii=False)}`"
         )
 
+    spot_checks = digest.get("embedded_spot_checks") or []
+    if spot_checks:
+        lines.extend(["", f"## 4. Embedded Spot-Check Excerpts (`{len(spot_checks)}`)"])
+        for sc in spot_checks:
+            lines.append(
+                f"### [{sc['conversation_id'][:8]}](conversation://{sc['conversation_id']}) (`{sc['reason']}`, center=`L{sc['center_line']}`)"
+            )
+            for ex_ln in sc.get("excerpt") or []:
+                lines.append(f"- `{ex_ln}`")
+
     return "\n".join(lines) + "\n"
+
+
+def _summarize_transcript_step_line(lineno: int, raw_line: str) -> str:
+    try:
+        step = json.loads(raw_line)
+    except json.JSONDecodeError:
+        return f"L{lineno}: (corrupt jsonl line)"
+    if not isinstance(step, dict):
+        return f"L{lineno}: (non-object jsonl line)"
+    stype = str(step.get("type") or "UNKNOWN")
+    sidx = step.get("step_index", "?")
+    if stype == "USER_INPUT":
+        txt = compact_one_line(clean_user_text(str(step.get("content") or "")), 160)
+        return f"L{lineno} [step={sidx} USER]: {txt}"
+    if stype == "PLANNER_RESPONSE":
+        tcs = [str(tc.get("name") or "?") for tc in (step.get("tool_calls") or []) if isinstance(tc, dict)]
+        msg = compact_one_line(str(step.get("content") or ""), 120)
+        return f"L{lineno} [step={sidx} PLANNER tools={tcs[:5]}]: {msg}"
+    body = compact_one_line(str(step.get("content") or ""), 160)
+    return f"L{lineno} [step={sidx} {stype}]: {body}"
+
+
+def extract_embedded_spot_checks(
+    badcase_slices: dict[str, list[dict[str, Any]]],
+    raw_map: dict[str, dict[str, Any]],
+    max_slices: int = 3,
+    radius: int = 6,
+) -> list[dict[str, Any]]:
+    targets: list[tuple[str, int, str]] = []
+    seen_cids: set[str] = set()
+    for item in badcase_slices.get("user_correction_incidents") or []:
+        cid = str(item.get("conversation_id") or item.get("root_conversation_id") or "")
+        if cid and cid not in seen_cids:
+            seen_cids.add(cid)
+            targets.append((cid, int(item.get("jsonl_line") or 1), "user_correction"))
+    for item in badcase_slices.get("same_file_churn_hotspots") or []:
+        cid = str(item.get("root_conversation_id") or "")
+        if cid and cid not in seen_cids:
+            seen_cids.add(cid)
+            targets.append((cid, int(item.get("last_mutation_jsonl_line") or 1), "same_file_churn"))
+    for item in badcase_slices.get("command_and_sandbox_friction") or []:
+        cid = str(item.get("root_conversation_id") or "")
+        samples = item.get("sample_failures") or []
+        line_no = int(samples[0].get("jsonl_line") or 1) if samples else 1
+        if cid and cid not in seen_cids:
+            seen_cids.add(cid)
+            targets.append((cid, line_no, "command_or_sandbox_friction"))
+
+    embedded: list[dict[str, Any]] = []
+    for cid, center, reason in targets[:max_slices]:
+        rec = raw_map.get(cid)
+        if not rec:
+            continue
+        tpath = Path(str(rec.get("transcript_path") or ""))
+        try:
+            all_lines = tpath.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        lo = max(1, center - radius)
+        hi = min(len(all_lines), center + radius)
+        excerpt = [_summarize_transcript_step_line(idx, all_lines[idx - 1]) for idx in range(lo, hi + 1)]
+        embedded.append(
+            {
+                "conversation_id": cid,
+                "reason": reason,
+                "center_line": center,
+                "transcript_path": str(tpath),
+                "excerpt": excerpt,
+            }
+        )
+    return embedded
+
+
+def try_load_fresh_digest(
+    out_dir: Path,
+    now_utc: datetime,
+    max_age_minutes: float,
+    project_filter: str | None,
+) -> dict[str, Any] | None:
+    if max_age_minutes <= 0 or not out_dir.is_dir():
+        return None
+    expected_filter = str(Path(project_filter).resolve()) if project_filter else None
+    candidates = sorted(out_dir.glob(".telemetry_digest_*.json"), reverse=True)[:2]
+    for cpath in candidates:
+        try:
+            data = json.loads(cpath.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if not isinstance(data, dict) or "window" not in data or "summary" not in data or "badcase_slices" not in data:
+            continue
+        win = data["window"]
+        end_dt = parse_iso_utc(str(win.get("end_utc") or ""))
+        if end_dt is None:
+            continue
+        age_sec = (now_utc - end_dt).total_seconds()
+        if age_sec < -60.0 or age_sec > max_age_minutes * 60.0:
+            continue
+        if (win.get("project_filter") or None) != expected_filter:
+            continue
+        return data
+    return None
 
 
 def main() -> int:
@@ -993,6 +1172,17 @@ def main() -> int:
     parser.add_argument("--max-catchup-hours", type=float, default=168.0, help="Maximum watermark catch-up span in hours (default: 168)")
     parser.add_argument("--now", help="Override current ISO-8601 timestamp (for deterministic testing)")
     parser.add_argument("--project-filter", help="Restrict report to conversations attributed to this project directory")
+    parser.add_argument(
+        "--reuse-fresh-digest-minutes",
+        type=float,
+        default=0.0,
+        help="If >0 and a matching <output-dir>/.telemetry_digest_*.json is newer than N minutes, reuse it without reading brain dirs",
+    )
+    parser.add_argument(
+        "--embed-badcase-context",
+        action="store_true",
+        help="Embed compact +/-6 line step excerpts for up to 3 top badcase slices inside the JSON/Markdown digest",
+    )
     parser.add_argument("--write-digest", action="store_true", help="Write structured JSON digest to <output-dir>/.telemetry_digest_<date>.json")
     parser.add_argument("--update-watermark", action="store_true", help="Atomically advance <output-dir>/.telemetry_watermark.json")
     parser.add_argument("--json", action="store_true", help="Emit JSON output to stdout instead of Markdown brief")
@@ -1002,6 +1192,15 @@ def main() -> int:
     if now_utc is None:
         sys.stderr.write(f"Error: invalid --now ISO-8601 timestamp: {args.now}\n")
         return 2
+
+    out_dir = Path(args.output_dir).expanduser().resolve()
+    reused = try_load_fresh_digest(out_dir, now_utc, args.reuse_fresh_digest_minutes, args.project_filter)
+    if reused is not None:
+        if args.json:
+            print(json.dumps(reused, ensure_ascii=False, indent=2))
+        else:
+            print(render_markdown_digest(reused), end="")
+        return 0
 
     try:
         brain_dirs = _resolve_brain_dirs(args.brain_dir)
@@ -1015,7 +1214,6 @@ def main() -> int:
         )
         return 3
 
-    out_dir = Path(args.output_dir).expanduser().resolve()
     wm_path = out_dir / ".telemetry_watermark.json"
     wm_state = load_watermark(wm_path)
 
@@ -1052,14 +1250,20 @@ def main() -> int:
     allow_delta = (not args.project_filter) and (
         is_incremental or abs(duration_h - float(wm_state.get("last_duration_hours") or 24.0)) <= 6.0
     )
-    summary = aggregate_fleet_summary(trees, wm_state.get("last_summary") if allow_delta else None)
+    collapse_eph = not bool(args.project_filter)
+    summary = aggregate_fleet_summary(
+        trees,
+        wm_state.get("last_summary") if allow_delta else None,
+        collapse_ephemeral=collapse_eph,
+    )
     badcase_slices = extract_badcase_slices(trees)
-    active_projects = [p["project"] for p in summary["per_project"]]
-    git_pulse = scan_git_fix_pulse(active_projects, window_start)
+    raw_active_projects = sorted({t["primary_project"] for t in trees})
+    git_pulse = scan_git_fix_pulse(raw_active_projects, window_start, skip_zero_fix_ephemeral=collapse_eph)
 
     end_sh = now_utc.astimezone(SHANGHAI_TZ)
     start_sh = window_start.astimezone(SHANGHAI_TZ)
     report_date = end_sh.strftime("%Y-%m-%d")
+    resolved_filter = str(Path(args.project_filter).resolve()) if args.project_filter else None
 
     digest: dict[str, Any] = {
         "window": {
@@ -1072,6 +1276,7 @@ def main() -> int:
             "duration_hours": duration_h,
             "output_dir": str(out_dir),
             "report_target_path": str(out_dir / f"{report_date}.md"),
+            "project_filter": resolved_filter,
             "brain_dirs_scanned": [str(p) for p in brain_dirs],
             "candidate_transcripts_inspected": len(candidates),
         },
@@ -1094,6 +1299,9 @@ def main() -> int:
             for t in trees[:25]
         ],
     }
+
+    if args.embed_badcase_context:
+        digest["embedded_spot_checks"] = extract_embedded_spot_checks(badcase_slices, raw_map)
 
     if args.write_digest:
         out_dir.mkdir(parents=True, exist_ok=True)

@@ -4,6 +4,23 @@
 
 ---
 
+## [0.7.3] - 2026-12-11
+
+### 新增 (Added)
+- **遥测宿主机预聚合内联复用机制（`--embed-badcase-context` & `--reuse-fresh-digest-minutes`）**：在 [`daily_agent_telemetry.py`](./ops/skills/agent-daily-retrospective/scripts/daily_agent_telemetry.py) 与 [`agent-daily-retrospective/SKILL.md`](./ops/skills/agent-daily-retrospective/SKILL.md) 中支持宿主机定时预生成含高优坏味道切片上下文（`±6` 步轨迹摘要）的 `.telemetry_digest_<YYYY-MM-DD>.json`；沙盒内定时会话在指定时间窗内直接零越界复用新鲜摘要（`exit=0`），若摘要过期或缺失仍严格退回 `exit=3` Fail-Closed 保护。
+- **评测统计报表勾稽与极性枚举守卫（`Rule 7`）及部署脚本生命周期对偶清单**：
+  - [`agent-data-and-bench-guard/SKILL.md`](./plugins/agy-agent-guard/skills/agent-data-and-bench-guard/SKILL.md)：新增 `Rule 7`，强制要求评测报表展示差值按已舍入展示列计算 `round(round(new, 2) - round(base, 2), 2)`、显式给出直白分子/分母漏斗算式，并严禁对正负极性标签（如 `受影响` vs `不受影响`、`reachable` vs `not_reachable`）使用子串 `in` 匹配；
+  - [`systemic-design-and-remediation/SKILL.md`](./plugins/agy-project-pilot/skills/systemic-design-and-remediation/SKILL.md)：在 `Gate 3.2` 对称清扫清单中新增部署与基础设施脚本四联生命周期对偶（`preflight 渲染 <-> 制品拉取鉴权 <-> 运行时代理/环境变量 <-> 备份与回滚引号转义`）。
+- **第 40 项离线确定性防回归检查（`H29`）**：在 [`evals/test_plugin_and_scripts.py`](./evals/test_plugin_and_scripts.py) 中覆盖 `/tmp` 零 `fix:` 临时消融靶场折叠、Heredoc 正文内 `python3 -c` 字面量免误报、合规 `BypassSandbox` 升级免误报、零用户轮次 `/swarm` Worker 过滤、以及锁死 `brain` 权限下“新鲜摘要 `exit=0` 复用 vs 过期摘要 `exit=3` 失败关闭”双路径校验（离线门禁扩展至 **`40 / 40, 100.0%`**）。
+
+### 修复与加固 (Fixed & Hardened)
+- **长会话跨阶段转场技能重检微门禁与口语触发补强**（由 `60.71h` / `267` 顶层会话跨仓增量遥测驱动闭环）：
+  - [`rules/AGENTS.md`](./plugins/agy-project-pilot/rules/AGENTS.md)（`2,473 / 2,500 B`）：在 `Rule 4 (On-Demand Skills)` 中增补多轮长会话切换任务阶段或同一模块连续 `>= 2` 轮修复返工时强制重检 `<skills>` 的约束；
+  - [`code-health-auditor`](./plugins/agy-project-pilot/skills/code-health-auditor/SKILL.md) & [`doc-truth-reconciler`](./plugins/agy-project-pilot/skills/doc-truth-reconciler/SKILL.md)：增补口语化仓库架构摸底（`分析一下这个仓库`）与项目进展账实漂移核查触发词。
+- **遥测切片器三处信噪比失真修复**：在 [`daily_agent_telemetry.py`](./ops/skills/agent-daily-retrospective/scripts/daily_agent_telemetry.py) 中折叠 `/tmp` 与 `/private/tmp` 下的零 `fix:` 临时目录（将多消融靶场摘要从 `88.8 KB` 压回 `< 15 KB`）、匹配 `PYTHON_DASH_C_RE` 前剥离 `<<'EOF'` Heredoc 正文、收紧 `eperm_retry_violation` 仅统计沙盒内连续或同命令重复撞墙、并从 `skill_under_activation` 中排除零用户轮次的 `/swarm` Worker。
+
+---
+
 ## [0.7.2] - 2026-12-08
 
 ### 新增 (Added)

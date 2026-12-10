@@ -2106,6 +2106,176 @@ def run_all_checks() -> dict[str, Any]:
         f"fail_closed_exit3={fail_closed_perm_ok}, sym_12k_dt={dt_sym:.3f}s (<3.0s, hit={bool(hits_12k)}), cross_reg={cross_reg_ok}",
     )
 
+    # --- H29: Telemetry ephemeral folding, heredoc `-c` immunity, compliant BypassSandbox EPERM, swarm-worker filter & fresh digest reuse ---
+    with tempfile.TemporaryDirectory(prefix="agy_eval_h29_") as tmp_h29:
+        b29 = Path(tmp_h29)
+        brain29 = b29 / "brain"
+        out29 = b29 / "reports" / "daily"
+        eph_repo = b29 / "ablation_arm1"
+        eph_repo.mkdir(parents=True)
+        init_git_repo(eph_repo)
+        (eph_repo / "app.py").write_text("v = 1\n", encoding="utf-8")
+        git_commit_all(eph_repo, "feat: baseline ablation commit")
+
+        # 1) Top-level user session using compliant heredoc containing 'python3 -c' string + compliant Sandbox->BypassSandbox escalation
+        u_logs = brain29 / "conv-user-29" / ".system_generated" / "logs"
+        u_logs.mkdir(parents=True)
+        u_events = [
+            {
+                "step_index": 0,
+                "type": "USER_INPUT",
+                "created_at": "2026-12-10T01:00:00Z",
+                "content": "<USER_REQUEST>核查消融结果</USER_REQUEST>",
+            },
+            {
+                "step_index": 1,
+                "type": "PLANNER_RESPONSE",
+                "created_at": "2026-12-10T01:01:00Z",
+                "input_tokens": 1000,
+                "cache_read_tokens": 9000,
+                "output_tokens": 200,
+                "tool_calls": [
+                    {
+                        "name": "read_file",
+                        "args": {"Path": json.dumps(str(CODE_AUDIT_SKILL_DIR / "SKILL.md"))},
+                    },
+                    {
+                        "name": "run_command",
+                        "args": {
+                            "BypassSandbox": False,
+                            "CommandLine": json.dumps("python3 - <<'PY'\npat = 'python3 -c \"bad\"'\nprint(len(pat))\nPY"),
+                        },
+                    },
+                    {
+                        "name": "run_command",
+                        "args": {"BypassSandbox": False, "CommandLine": json.dumps("git checkout -b feat/a")},
+                    },
+                ],
+            },
+            {"step_index": 2, "type": "GENERIC", "created_at": "2026-12-10T01:01:02Z", "content": "Command exited with code 0.\n"},
+            {
+                "step_index": 3,
+                "type": "GENERIC",
+                "created_at": "2026-12-10T01:01:03Z",
+                "content": "Command exited with code 128.\nCommand output:\nfatal: Operation not permitted",
+            },
+            {
+                "step_index": 4,
+                "type": "PLANNER_RESPONSE",
+                "created_at": "2026-12-10T01:01:05Z",
+                "input_tokens": 500,
+                "cache_read_tokens": 9500,
+                "output_tokens": 100,
+                "tool_calls": [
+                    {"name": "run_command", "args": {"BypassSandbox": True, "CommandLine": json.dumps("git checkout -b feat/a")}},
+                    {"name": "run_command", "args": {"BypassSandbox": False, "CommandLine": json.dumps("git fetch origin")}},
+                ],
+            },
+            {"step_index": 5, "type": "GENERIC", "created_at": "2026-12-10T01:01:07Z", "content": "Command exited with code 0.\n"},
+            {
+                "step_index": 6,
+                "type": "GENERIC",
+                "created_at": "2026-12-10T01:01:08Z",
+                "content": "Command exited with code 255.\nCommand output:\ncannot open FETCH_HEAD: Operation not permitted",
+            },
+            {
+                "step_index": 7,
+                "type": "USER_INPUT",
+                "created_at": "2026-12-10T01:02:00Z",
+                "content": "<USER_REQUEST>不对，分母写错了</USER_REQUEST>",
+            },
+        ]
+        (u_logs / "transcript.jsonl").write_text("\n".join(json.dumps(e, ensure_ascii=False) for e in u_events) + "\n", encoding="utf-8")
+
+        # 2) Swarm worker with 0 user_turns, 12 planner steps & 4 mutated files -> must NOT pollute skill_under_activation
+        sw_logs = brain29 / "conv-swarm-worker-29" / ".system_generated" / "logs"
+        sw_logs.mkdir(parents=True)
+        sw_events = [
+            {
+                "step_index": idx,
+                "type": "PLANNER_RESPONSE",
+                "created_at": f"2026-12-10T01:10:{idx:02d}Z",
+                "input_tokens": 300,
+                "cache_read_tokens": 2700,
+                "output_tokens": 80,
+                "tool_calls": [{"name": "write_file", "args": {"Path": json.dumps(str(eph_repo / f"mod_{idx % 4}.py"))}}],
+            }
+            for idx in range(12)
+        ]
+        (sw_logs / "transcript.jsonl").write_text("\n".join(json.dumps(e, ensure_ascii=False) for e in sw_events) + "\n", encoding="utf-8")
+
+        # Pre-stage run (simulating host 01:55 launchd with --embed-badcase-context)
+        rc_pre, out_pre = run_py(
+            DAILY_TELEMETRY_SCRIPT,
+            "--brain-dir",
+            str(brain29),
+            "--output-dir",
+            str(out29),
+            "--now",
+            "2026-12-10T17:55:00Z",
+            "--embed-badcase-context",
+            "--write-digest",
+            "--update-watermark",
+            "--json",
+        )
+        d_pre = json.loads(out_pre) if rc_pre == 0 and out_pre.strip() else {}
+        s_pre = d_pre.get("summary", {})
+        sl_pre = d_pre.get("badcase_slices", {})
+        eph_folded_ok = (
+            any(p.get("project") == "(ephemeral / tmp workspaces)" and p.get("ephemeral_dir_count") == 1 for p in s_pre.get("per_project", []))
+            and d_pre.get("git_fix_pulse") == []
+        )
+        heredoc_and_eperm_ok = (
+            s_pre.get("commands", {}).get("python_dash_c_violations") == 0
+            and s_pre.get("commands", {}).get("eperm_hits") == 2
+            and s_pre.get("commands", {}).get("eperm_retry_violation_sessions") == 0
+        )
+        swarm_filter_ok = len(sl_pre.get("skill_and_cache_anomalies", [])) == 0
+        embed_ok = bool(d_pre.get("embedded_spot_checks")) and d_pre["embedded_spot_checks"][0].get("reason") == "user_correction"
+
+        # Now lock brain29 (simulating 02:00 sandbox EPERM): fresh digest (<60m) must exit 0; stale digest (+120m) must fail-closed exit 3!
+        if os.geteuid() != 0:
+            brain29.chmod(0o000)
+            try:
+                rc_reuse_ok, out_reuse_ok = run_py(
+                    DAILY_TELEMETRY_SCRIPT,
+                    "--brain-dir",
+                    str(brain29),
+                    "--output-dir",
+                    str(out29),
+                    "--now",
+                    "2026-12-10T18:00:00Z",
+                    "--reuse-fresh-digest-minutes",
+                    "60",
+                )
+                rc_reuse_stale, _ = run_py(
+                    DAILY_TELEMETRY_SCRIPT,
+                    "--brain-dir",
+                    str(brain29),
+                    "--output-dir",
+                    str(out29),
+                    "--now",
+                    "2026-12-10T20:05:00Z",
+                    "--reuse-fresh-digest-minutes",
+                    "60",
+                )
+            finally:
+                brain29.chmod(0o755)
+            reuse_gate_ok = rc_reuse_ok == 0 and "Embedded Spot-Check Excerpts" in out_reuse_ok and rc_reuse_stale == 3
+        else:
+            reuse_gate_ok = True
+
+    h29_ok = rc_pre == 0 and eph_folded_ok and heredoc_and_eperm_ok and swarm_filter_ok and embed_ok and reuse_gate_ok
+    record(
+        "H29_telemetry_ephemeral_fold_heredoc_eperm_and_fresh_digest_reuse",
+        "script_coverage",
+        h29_ok,
+        (
+            f"eph_fold={eph_folded_ok}, heredoc_eperm={heredoc_and_eperm_ok}, "
+            f"swarm_filter={swarm_filter_ok}, embed={embed_ok}, reuse_vs_stale_exit3={reuse_gate_ok}"
+        ),
+    )
+
     # --- S07: Self-dogfooding gate on `antigravity-design` repository itself ---
     rc_self, out_self = run_py(DOC_SCAN_SCRIPT, "--root", str(REPO_ROOT), "--json")
     d_self = json.loads(out_self) if rc_self == 0 else {}

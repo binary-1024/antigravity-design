@@ -2,9 +2,9 @@
 name: doc-truth-reconciler
 description: >-
   Full-repository code-to-documentation truth reconciliation and garbage collection
-  (全仓文档账实核对、清理过期文档/废弃方法论、里程碑封板文档体检、规划前过期文档清查).
+  (全仓文档账实核对、核查当前项目进展与文档状态漂移、清理过期文档/废弃方法论、里程碑封板文档体检、规划前过期文档清查).
   Activate ONLY when reconciling stale docs against codebase ground truth, purging
-  append-only contradictions or abandoned paradigms, auditing `L3` evaluation /
+  append-only contradictions or abandoned paradigms, auditing current project progress vs `L3` evaluation /
   roadmap / `STATUS.md` drift before next-step planning, closing out a milestone,
   or onboarding an existing repository's docs (`reconcile stale docs`, `doc GC`, `audit doc drift`).
   Do NOT activate for trivial 1-file code edits, initial feature ambiguity clarification,

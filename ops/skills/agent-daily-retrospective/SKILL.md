@@ -25,9 +25,13 @@ Produces an evidence-backed Agent operational report in **`<cwd>/reports/daily/<
 
 **NEVER** bulk-read raw `transcript.jsonl` / `transcript_full.jsonl` files manually to count turns or tokens. Run [daily_agent_telemetry.py](./scripts/daily_agent_telemetry.py) once from the active project root (`<cwd>`):
 
-- **Scheduled 02:00 Run or Incremental Catch-Up (when `<cwd>` is `antigravity-design`, or pass the absolute script path when invoking from another project workspace)**:
+- **Scheduled 02:00 Run or Incremental Catch-Up (reuses a fresh `< 60m` host `launchd` pre-staged digest inside `reports/daily/` when present so sandboxed runs never touch `~/.gemini`, otherwise runs live incremental aggregation)**:
   ```bash
-  python3 ops/skills/agent-daily-retrospective/scripts/daily_agent_telemetry.py --output-dir reports/daily --since-last-run --write-digest --update-watermark
+  python3 ops/skills/agent-daily-retrospective/scripts/daily_agent_telemetry.py --output-dir reports/daily --since-last-run --reuse-fresh-digest-minutes 60 --embed-badcase-context --write-digest --update-watermark
+  ```
+- **Host Pre-Stage Cron / `launchd` Run (`01:55` outside terminal sandbox)**:
+  ```bash
+  /usr/bin/python3 /Volumes/ds_harness/gemini-space/antigravity-design/ops/skills/agent-daily-retrospective/scripts/daily_agent_telemetry.py --output-dir /Volumes/ds_harness/gemini-space/antigravity-design/reports/daily --since-last-run --embed-badcase-context --write-digest --update-watermark
   ```
 - **On-Demand Rolling Window (e.g., last 24h or 168h without advancing the scheduled watermark)**:
   ```bash
@@ -40,8 +44,8 @@ Produces an evidence-backed Agent operational report in **`<cwd>/reports/daily/<
 
 ### Step 2: Targeted Evidence Verification (Bounded Context Budget)
 
-1. Read the stdout Markdown digest (and `<cwd>/reports/daily/.telemetry_digest_<YYYY-MM-DD>.json` ONLY if deeper per-session fields are needed).
-2. **Bounded Spot-Check (`<= 3` slices max)**: If `badcase_slices` surfaces high-severity incidents (user mid-flight corrections, `>= 4x` same-file churn loops, `EPERM` retry violations, or complex unguided sessions), inspect **at most 2–3 targeted line ranges** (`<= 80` lines each) in `~/.gemini/antigravity/brain/<conv-id>/.system_generated/logs/transcript.jsonl` around the emitted `line=L<jsonl_line>` (and `step_index`) to confirm *why* the Agent erred.
+1. Read the stdout Markdown digest (including `## 4. Embedded Spot-Check Excerpts` when pre-staged with `--embed-badcase-context`, and `<cwd>/reports/daily/.telemetry_digest_<YYYY-MM-DD>.json` ONLY if deeper per-session fields are needed).
+2. **Bounded Spot-Check (`<= 3` slices max)**: If `badcase_slices` surfaces high-severity incidents not yet answered by `embedded_spot_checks` (user mid-flight corrections, `>= 4x` same-file churn loops, `EPERM` retry violations, or complex unguided sessions), inspect **at most 2–3 targeted line ranges** (`<= 80` lines each) in `~/.gemini/antigravity/brain/<conv-id>/.system_generated/logs/transcript.jsonl` around the emitted `line=L<jsonl_line>` (and `step_index`) via `read_file` to confirm *why* the Agent erred.
 3. **Fail-Closed Sandbox Guard (`exit=3`)**: If `daily_agent_telemetry.py` exits with code **`3`** (`PermissionError` reading brain transcripts), **NEVER** write a fake "Zero-Activity Heartbeat" report and **NEVER** retry in a loop (`0` retries on hard sandbox `EPERM`) — write a concise `## 遥测权限阻断告警（Telemetry Sandbox Blocked）` diagnostic report quoting the exact `stderr` error so permission failures never masquerade as idle days. Only when `daily_agent_telemetry.py` exits `0` AND `top_level_conversations == 0` in the window, write a concise zero-activity heartbeat report (`< 25` lines) noting the clean window and delta status, and stop immediately without inventing synthetic issues.
 
 ### Step 3: Systemic Problem-Class Diagnosis (No Superficial Bean-Counting)

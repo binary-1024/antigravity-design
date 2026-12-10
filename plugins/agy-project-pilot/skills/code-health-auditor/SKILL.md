@@ -4,9 +4,9 @@ description: >-
   Evaluates project source-code quality, dependency topology & blast radius,
   evolutionary churn hotspots, runtime stability & concurrency reliability, and
   test suite effectiveness via a lean risk cartographer + native toolchains +
-  paired semantic audit (项目代码健康度评估、依赖拓扑与变更热点测绘、运行稳定性审计与单测防回归含金量排查).
-  Activate ONLY when asked to evaluate, audit, or review overall codebase or module
-  code quality, diagnose technical debt / stability risks before refactoring, or assess
+  paired semantic audit (项目代码健康度评估、摸底分析仓库代码架构与质量、依赖拓扑与变更热点测绘、运行稳定性审计与单测防回归含金量排查).
+  Activate ONLY when asked to evaluate, audit, review, or survey overall codebase or module
+  architecture & code quality (`分析一下这个仓库`), diagnose technical debt / stability risks before refactoring, or assess
   test suite effectiveness and hollow tests. Do NOT activate for trivial 1–2 file
   feature/bug edits, 1-to-N methodology or problem-class remediation design (use
   `systemic-design-and-remediation`), repo `AGENTS.md` bootstrapping (use
